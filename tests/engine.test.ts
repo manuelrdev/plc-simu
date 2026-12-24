@@ -6,7 +6,7 @@ import { labById } from '../src/labs';
 import type { PlcLab } from '../src/labs/types';
 import { solveRelay } from '../src/sim/relay';
 import { Simulation } from '../src/sim/simulation';
-import { ladder } from './mnemonic';
+import { ladder } from '../src/engine/mnemonic';
 
 /** A running processor with shorthand access to bits and words. */
 function rig(text: string) {
@@ -229,7 +229,7 @@ describe('verify', () => {
 
 describe('simulation', () => {
   it('sees a tap that is shorter than one scan', () => {
-    const sim = new Simulation(labById(5) as PlcLab);
+    const sim = new Simulation(labById(6) as PlcLab);
     sim.plc.start(ladder('XIC I:0/3 CTU C5:0 5'), 'RUN');
     sim.tick();
     sim.setPressed('green', true);

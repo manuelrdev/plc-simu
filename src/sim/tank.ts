@@ -9,8 +9,9 @@ interface TankOptions {
   level: number;
 }
 
-const VALVE_RATE = 5; // % per second, fully open
-const PUMP_RATE = { drain: 9, fill: 5 };
+/** Percent of the tank per second: the valve fully open, and each pump. */
+const VALVE_RATE = { drain: 5, fill: 3 };
+const PUMP_RATE = { drain: 9, fill: 2.5 };
 
 export class Tank implements Process {
   level: number;
@@ -30,7 +31,7 @@ export class Tank implements Process {
     this.time += dt;
     const pumps = this.pumpFailed ? 0 : Number(!!act.pump1) + Number(!!act.pump2);
     const pumped = pumps * PUMP_RATE[this.options.kind];
-    const flow = this.valve * VALVE_RATE;
+    const flow = this.valve * VALVE_RATE[this.options.kind];
     const next = this.level + (this.options.kind === 'drain' ? flow - pumped : pumped - flow) * dt;
     this.overflowed = next >= 100;
     this.level = Math.max(0, Math.min(100, next));
@@ -41,7 +42,13 @@ export class Tank implements Process {
     return this.waves ? 4 * Math.sin(this.time * 2 * Math.PI * 3) : 0;
   }
 
-  sense(key: string): boolean {
+  /** The water reaches this float. */
+  wet(key: string): boolean {
     return this.level + this.ripple >= this.options.floats[key];
+  }
+
+  /** Drain tank floats close when they lift. The fill tank's float closes when it drops, to ask for water. */
+  sense(key: string): boolean {
+    return this.wet(key) === (this.options.kind === 'drain');
   }
 }

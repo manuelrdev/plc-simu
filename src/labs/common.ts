@@ -4,7 +4,6 @@ import type { Device, IoPoint } from './types';
 /** The operator control box, wired the same way in nearly every lab. */
 export const ESTOP: Device = { id: 'estop', kind: 'estop', label: 'E-STOP' };
 export const GREEN: Device = { id: 'green', kind: 'button', label: 'GREEN PB', color: 'green' };
-export const RED: Device = { id: 'red', kind: 'button', label: 'RED PB', color: 'red' };
 export const selector = (left: string, center: string, right: string): Device => ({
   id: 'sel',
   kind: 'selector',
@@ -18,7 +17,6 @@ export const selectorIn = (left: string, right: string): IoPoint[] => [
   { address: 'I:0/2', symbol: `SEL ${right}`, key: 'sel.R' },
 ];
 export const GREEN_IN: IoPoint = { address: 'I:0/3', symbol: 'GREEN PB (NO)', key: 'green' };
-export const RED_IN: IoPoint = { address: 'I:0/4', symbol: 'RED PB (NO)', key: 'red' };
 export const EYES_IN: IoPoint[] = [
   { address: 'I:0/5', symbol: 'PE1 ENTRY', key: 'pe1' },
   { address: 'I:0/6', symbol: 'PE2 EXIT', key: 'pe2' },
@@ -28,8 +26,8 @@ export const MOTOR_OUT: IoPoint = { address: 'O:0/0', symbol: 'CONVEYOR MOTOR', 
 export const LIGHTS_OUT: IoPoint[] = [
   { address: 'O:0/1', symbol: 'GREEN LIGHT', key: 'greenLight', lamp: 'green' },
   { address: 'O:0/2', symbol: 'RED LIGHT', key: 'redLight', lamp: 'red' },
-  { address: 'O:0/3', symbol: 'YELLOW LIGHT', key: 'yellowLight', lamp: 'yellow' },
 ];
+export const YELLOW_OUT: IoPoint = { address: 'O:0/3', symbol: 'YELLOW LIGHT', key: 'yellowLight', lamp: 'yellow' };
 export const SOLENOIDS_OUT: IoPoint[] = [
   { address: 'O:0/4', symbol: 'TOP SOLENOID', key: 'top' },
   { address: 'O:0/5', symbol: 'BOTTOM SOLENOID', key: 'bottom' },

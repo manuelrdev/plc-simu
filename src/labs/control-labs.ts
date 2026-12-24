@@ -1,20 +1,25 @@
 import { PumpStation } from '../sim/pumps';
 import { Tank } from '../sim/tank';
-import { ESTOP, ESTOP_IN, GREEN, GREEN_IN, RED, selector, selectorIn } from './common';
-import type { PlcLab } from './types';
+import { ESTOP, ESTOP_IN, GREEN, GREEN_IN, selector, selectorIn } from './common';
+import type { Device, IoPoint, PlcLab } from './types';
+
+const START: Device = { ...GREEN, label: 'START' };
+const STOP: Device = { id: 'stop', kind: 'button', label: 'STOP', color: 'red' };
+const START_IN: IoPoint = { ...GREEN_IN, symbol: 'START PB (NO)' };
+const STOP_IN: IoPoint = { address: 'I:0/4', symbol: 'STOP PB (NO)', key: 'stop' };
 
 export const controlLabs: PlcLab[] = [
   {
     kind: 'plc',
     rig: 'tank',
     id: 9,
-    title: 'Condensate Tank Level Control',
+    title: 'Tank Level Control',
     objective:
-      'Boiler condensate runs into a tank. Pump it out automatically between two float switches, and raise an alarm if the pump cannot keep up.',
+      'Boiler condensate (hot water) runs into a tank. Pump it out automatically between two float switches, and raise an alarm if the pump fails.',
     requirements: [
-      'Selector right (AUTO): the pump starts when the level reaches the middle float.',
-      'The pump keeps running until the level drops below the bottom float.',
-      'The top float latches the red alarm light, in any selector position.',
+      'Selector right (AUTO): the pump starts when the level reaches the middle float, so the level never goes much above it.',
+      'The pump keeps running until the level drops below the bottom float, and no further.',
+      'If the pump fails and the water reaches the top float, the red alarm light latches on, in any selector position.',
       'The alarm stays on until the selector is turned left (RESET) and the level is below the top float.',
       'The pump is off outside AUTO and when the E-stop is pressed.',
       'Green light while the pump output is on.',
@@ -35,28 +40,76 @@ export const controlLabs: PlcLab[] = [
     ],
     createProcess: () =>
       new Tank({ kind: 'drain', floats: { bottom: 20, middle: 55, top: 85 }, valve: 0.6, level: 35 }),
+    teaches: [],
     concepts: [
       {
         title: 'On and off at different levels',
-        body: 'One float would make the pump start and stop every few seconds. Two floats leave a gap, called a differential or deadband, so the motor makes long, slow cycles.',
+        body: 'With a single float the pump would start and stop every few seconds. Two floats leave a gap between "on" and "off", called a deadband, so the motor makes long, slow cycles.',
       },
       {
         title: 'A seal-in made of sensors',
-        body: 'The middle float acts as the start button. The bottom float acts as the stop: its bit is 1 while there is water and 0 when the tank is low.',
+        body: 'The middle float acts as the start button. The bottom float acts as the stop button: its bit is 1 while there is water and 0 when the tank is low.',
       },
       {
         title: 'Alarms must latch',
         body: 'If the alarm cleared by itself, nobody would learn that the tank nearly overflowed. It stays on until a person acknowledges it.',
       },
+      {
+        title: 'Three positions, two inputs',
+        body: 'A maintained selector stays where you turn it. Left turns on one input, right turns on the other, and center turns on neither.',
+      },
+    ],
+    steps: [
+      {
+        title: 'Read the floats',
+        body: 'Watch the tank fill and note which float bits are 1 at each level. A float bit is 1 while water lifts the float.',
+        ask: 'The level is halfway between bottom and middle. Should the pump be on or off?',
+        answer: 'It depends on what happened before. On the way down it is still on, and on the way up it is still off. Whenever the answer depends on history, you need a seal-in.',
+      },
+      {
+        title: 'Build the pump rung',
+        body: 'Put the E-stop, AUTO and the bottom float in series. Then add a branch with the middle float and the seal-in.',
+        logic: 'IF the E-stop is healthy AND in AUTO AND the bottom float is wet AND (the middle float is wet OR the pump is running) THEN run the pump.',
+        ask: 'Which float stops the pump, and what does its bit do at that moment?',
+        answer: 'The bottom float. Its bit changes from 1 to 0 when the water drops below it. XIC goes false and breaks the seal-in.',
+      },
+      {
+        title: 'Build the alarm rung',
+        body: 'Another seal-in: the top float turns it on, and it holds until RESET. Keep RESET on the seal-in path only.',
+        logic: 'IF the top float is wet OR (the alarm is on AND the selector is NOT at RESET) THEN the alarm is on.',
+        ask: 'Why should RESET not clear the alarm while the top float is still wet?',
+        answer: 'The danger is still there. The first path keeps the alarm on whatever RESET does, so nobody can hide a tank that is about to overflow.',
+      },
+      {
+        title: 'Test the failure',
+        body: 'Press Simulate pump failure and let the tank fill. Repair the pump, watch the level fall, then reset the alarm.',
+        ask: 'Why must the alarm work in OFF as well as in AUTO?',
+        answer: 'Condensate keeps running in, whatever the selector says. A tank in OFF is the most likely one to overflow.',
+      },
     ],
     hints: [
       'Treat the pump and the alarm as two separate start/stop problems. For each, write down what starts it and what stops it.',
-      'Pump: the middle float starts it and "bottom float is wet" holds the seal-in. Alarm: the top float sets it and RESET clears it.',
-      'Pump rung: E-stop, AUTO, XIC bottom, then a branch of XIC middle and XIC O:0/0. Alarm rung: a branch of XIC top on one path and XIC O:0/1 with XIO RESET on the other.',
+      'Three rungs: pump, alarm, light. The middle float starts the pump and the wet bottom float holds it. The top float sets the alarm and RESET breaks its seal-in.',
+      'Pump: XIC I:0/0, XIC I:0/5, XIC I:0/3, a branch of XIC I:0/2 and XIC O:0/0, OTE O:0/0. Alarm: a branch of XIC I:0/1 on one path and XIC O:0/1 with XIO I:0/4 on the other, OTE O:0/1.',
+    ],
+    walkthrough: [
+      {
+        rung: 'XIC I:0/0 XIC I:0/5 XIC I:0/3 BST XIC I:0/2 NXB XIC O:0/0 BND OTE O:0/0 // Pump down from the middle to the bottom float',
+        why: 'The first two contacts give permission. XIC I:0/3 stops the pump when the bottom float goes dry. XIC I:0/2 starts it at the middle float, and XIC O:0/0 keeps it running through the gap between them.',
+      },
+      {
+        rung: 'BST XIC I:0/1 NXB XIC O:0/1 XIO I:0/4 BND OTE O:0/1 // High-level alarm, latched until RESET',
+        why: 'The top float turns the alarm on by itself on the first path. On the second path the alarm holds itself until XIO I:0/4 opens. There is no AUTO or E-stop contact here, because an alarm must always work.',
+      },
+      {
+        rung: 'XIC O:0/0 OTE O:0/2 // Pump running light',
+        why: 'The light copies the pump output.',
+      },
     ],
     tests: [
       {
         name: 'Pump cycles between middle and bottom floats',
+        see: 'seal-in',
         run(b) {
           const tank = b.machine<Tank>();
           b.select('R');
@@ -76,6 +129,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'Pump failure latches the alarm',
+        see: 'seal-in',
         run(b) {
           const tank = b.machine<Tank>();
           tank.pumpFailed = true;
@@ -95,6 +149,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'RESET cannot hide a tank that is still too full',
+        see: 'seal-in',
         run(b) {
           b.machine<Tank>().level = 90;
           b.run(0.1);
@@ -105,6 +160,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'E-stop and selector stop the pump',
+        see: 'xic-xio',
         run(b) {
           b.machine<Tank>().level = 60;
           b.run(0.2);
@@ -123,7 +179,7 @@ export const controlLabs: PlcLab[] = [
     id: 10,
     title: 'Game Show Lockout',
     objective:
-      'Two contestants race to press their button. The first one lights their lamp and locks the other out until the host resets the round.',
+      'As in "Family Feud", two contestants race to press their button. The first one lights their lamp and locks the other out until the host resets the round.',
     requirements: [
       'The first contestant to press lights their own lamp, and it stays on.',
       'After that, the other button does nothing, even if the first is released.',
@@ -144,24 +200,58 @@ export const controlLabs: PlcLab[] = [
       { address: 'O:0/0', symbol: 'LAMP A', key: 'lampA' },
       { address: 'O:0/1', symbol: 'LAMP B', key: 'lampB' },
     ],
+    teaches: ['interlock'],
     concepts: [
       {
         title: 'Interlocking',
-        body: "Put an XIO of the other side's output in each rung. Once A is on, B's rung can never go true. The same pattern keeps a motor's forward and reverse starters from closing together.",
+        body: "Put an XIO of the other side's output in each rung. Once A is on, B's rung can never go true. The same pattern keeps a motor from being told to run forward and backward at once.",
       },
       {
         title: 'What about a tie?',
-        body: 'Rungs are solved top to bottom. If both buttons arrive in the same scan, the upper rung wins, because its output bit is already on when the lower rung is solved. At a few milliseconds per scan, real ties are rare.',
+        body: 'Rungs are solved from top to bottom. If both buttons arrive in the same scan, the upper rung wins, because its output bit is already on when the lower rung is solved. With scans this short, real ties are rare.',
+      },
+    ],
+    steps: [
+      {
+        title: 'One start/stop per contestant',
+        body: 'Build a seal-in rung for each lamp. The contestant is the start and the host reset is the stop.',
+        logic: 'IF reset is NOT pressed AND (A is pressed OR lamp A is on) THEN lamp A is on.',
+        ask: 'The host reset is a normally open button. Which instruction lets the rung be true at rest?',
+        answer: 'XIO. The bit is 0 until the host presses it.',
+      },
+      {
+        title: 'Add the interlock',
+        body: 'Put one more contact in each rung that looks at the other lamp.',
+        logic: '... AND lamp B is NOT on ...',
+        ask: 'Should the interlock look at the other button or at the other lamp?',
+        answer: 'The lamp. The button is released after a moment, but the lamp stays on. You want to know who won, not who is pressing now.',
+      },
+      {
+        title: 'Try to break it',
+        body: 'Shift-click both contestant buttons and reset. Try every order you can think of.',
+        ask: 'If the interlock were on only one rung, when would it fail?',
+        answer: 'When the unprotected side presses second. Interlocks always come in pairs.',
       },
     ],
     hints: [
       'Write a seal-in rung for each contestant first and check that the host can reset both. Then stop them from being on together.',
-      "Each rung needs one more series contact that asks: is the other lamp off?",
-      'Lamp A: XIO reset, XIO O:0/1, branch of XIC I:0/0 and XIC O:0/0, OTE O:0/0. Lamp B is the mirror image.',
+      'Two rungs that mirror each other. Each has two series contacts (reset and the other lamp) and a branch (own button and own seal-in).',
+      'Lamp A: XIO I:0/2, XIO O:0/1, a branch of XIC I:0/0 and XIC O:0/0, OTE O:0/0. Lamp B is the mirror image.',
+    ],
+    walkthrough: [
+      {
+        rung: 'XIO I:0/2 XIO O:0/1 BST XIC I:0/0 NXB XIC O:0/0 BND OTE O:0/0 // Contestant A',
+        why: 'XIO I:0/2 lets the host clear the lamp. XIO O:0/1 is the lockout: it is false once B has won. The branch lets A start the rung and lamp A hold it.',
+      },
+      {
+        rung: 'XIO I:0/2 XIO O:0/0 BST XIC I:0/1 NXB XIC O:0/1 BND OTE O:0/1 // Contestant B',
+        why: 'The mirror image, with XIO O:0/0 as the lockout. In a tie this rung is solved second, sees lamp A already on, and stays false.',
+      },
     ],
     tests: [
       {
         name: 'A first locks out B',
+        see: 'interlock',
         run(b) {
           b.tap('a');
           b.check(b.on('lampA'), 'Lamp A should stay on after A presses.');
@@ -171,6 +261,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'B first locks out A',
+        see: 'interlock',
         run(b) {
           b.tap('b');
           b.check(b.on('lampB'), 'Lamp B should stay on after B presses.');
@@ -180,6 +271,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'Host reset starts a new round',
+        see: 'seal-in',
         run(b) {
           for (const id of ['a', 'b']) {
             const lamp = id === 'a' ? 'lampA' : 'lampB';
@@ -192,6 +284,7 @@ export const controlLabs: PlcLab[] = [
       },
       {
         name: 'A dead heat still has one winner',
+        see: 'interlock',
         run(b) {
           b.sim.setPressed('a', true);
           b.sim.setPressed('b', true);
@@ -205,47 +298,43 @@ export const controlLabs: PlcLab[] = [
     kind: 'plc',
     rig: 'pumps',
     id: 11,
-    title: 'Milestone: Dual-Pump Control Station',
+    title: 'Milestone: Motor Control Station',
     objective:
-      'Combine everything so far. Two pumps share one job. An operator picks AUTO, OFF or JOG and can swap which pump does the work, so both wear evenly.',
+      'Combine everything so far. Two pumps share one job. An operator picks AUTO, OFF or JOG and can switch the work from one pump to the other.',
     requirements: [
-      'One pump is always the selected pump. PUMP ALTERNATE swaps the selection once per press.',
-      'Selector left (AUTO): Start seals in the selected pump and Stop turns it off.',
-      'Alternating while running in AUTO hands over to the other pump without a restart.',
-      'Selector right (JOG): the selected pump runs only while Start is held.',
-      'Selector center (OFF) or E-stop: no pump runs, and nothing restarts by itself.',
-      'The two pumps never run together. Green light while either runs, red light when neither does.',
+      'Selector far left (AUTO): START turns pumping on and STOP turns it off. It always begins with Pump #1.',
+      'In AUTO, each press of PUMP ALTERNATE shuts off the running pump and turns on the other one.',
+      'If STOP is pressed in AUTO the system resets, so the next START runs Pump #1 again.',
+      'Selector center (OFF): nothing runs.',
+      'Selector far right (JOG): only START works. The pump that ran last, and only that one, runs while START is held.',
+      'The two pumps never run together. After an E-stop nothing restarts by itself.',
     ],
     devices: [
       ESTOP,
       selector('AUTO', 'OFF', 'JOG'),
-      { ...GREEN, label: 'START' },
-      { ...RED, label: 'STOP' },
+      START,
+      STOP,
       { id: 'alternate', kind: 'button', label: 'PUMP ALTERNATE', color: 'blue' },
     ],
-    inputs: [
-      ESTOP_IN,
-      ...selectorIn('AUTO', 'JOG'),
-      { ...GREEN_IN, symbol: 'START PB (NO)' },
-      { address: 'I:0/4', symbol: 'STOP PB (NO)', key: 'red' },
-      { address: 'I:0/5', symbol: 'PUMP ALTERNATE PB', key: 'alternate' },
-    ],
+    inputs: [ESTOP_IN, ...selectorIn('AUTO', 'JOG'), START_IN, STOP_IN, { address: 'I:0/5', symbol: 'PUMP ALTERNATE PB', key: 'alternate' }],
     outputs: [
       { address: 'O:0/0', symbol: 'PUMP #1', key: 'pump1' },
       { address: 'O:0/1', symbol: 'PUMP #2', key: 'pump2' },
-      { address: 'O:0/2', symbol: 'GREEN LIGHT', key: 'greenLight', lamp: 'green' },
-      { address: 'O:0/3', symbol: 'RED LIGHT', key: 'redLight', lamp: 'red' },
     ],
     data: [
       { address: 'B3:0/0', symbol: 'AUTO RUN' },
       { address: 'B3:0/1', symbol: 'JOG RUN' },
       { address: 'B3:0/2', symbol: 'PUMP 2 SELECTED' },
+      { address: 'B3:0/3', symbol: 'PUMP 2 RAN LAST' },
+      { address: 'B3:1/0', symbol: 'ONS STORAGE' },
+      { address: 'B3:1/1', symbol: 'ALTERNATE PULSE' },
     ],
     createProcess: () => new PumpStation(),
+    teaches: ['one-shot', 'ONS', 'OTL', 'OTU'],
     concepts: [
       {
         title: 'Separate the questions',
-        body: 'Ask "should a pump run?" and "which pump?" on different rungs. Store each answer in a B3 bit and combine them at the end.',
+        body: 'Ask "should a pump run?", "which pump?" and "which one ran last?" on different rungs. Store each answer in a B3 bit and combine them at the end.',
       },
       {
         title: 'One-shots',
@@ -253,59 +342,164 @@ export const controlLabs: PlcLab[] = [
       },
       {
         title: 'Toggling a bit',
-        body: 'With a one-shot bit P and a memory bit M: M = (P and not M) or (not P and M). When P is off, M keeps its value. When P is on for one scan, M flips.',
+        body: 'With a one-scan pulse P and a memory bit M: M = (P and not M) or (not P and M). While P is off, M keeps its value. When P is on for one scan, M flips.',
+      },
+      {
+        title: 'Remembering the last pump',
+        body: 'OTL turns a bit on and leaves it on. OTU turns it off. Pump 2 latches the bit and Pump 1 unlatches it, so the bit still knows the answer after both pumps have stopped.',
+      },
+    ],
+    steps: [
+      {
+        title: 'AUTO run bit',
+        body: 'Build a start/stop rung for B3:0/0 that also needs the selector in AUTO. No pump yet.',
+        logic: 'IF the E-stop is healthy AND in AUTO AND STOP is NOT pressed AND (START is pressed OR already running) THEN AUTO RUN.',
+        ask: 'What happens to this bit when someone turns the selector to OFF and back to AUTO?',
+        answer: 'It drops out when AUTO goes false, and it stays off, because START is not pressed. Nothing restarts by itself.',
+      },
+      {
+        title: 'JOG run bit',
+        body: 'A second bit that is on only while START is held in JOG. There is no seal-in.',
+        logic: 'IF the E-stop is healthy AND in JOG AND START is pressed THEN JOG RUN.',
+        ask: 'Why use a different bit instead of adding a branch to the AUTO rung?',
+        answer: 'The seal-in would also hold in JOG, and the pump would never stop. Two bits keep the two behaviors apart.',
+      },
+      {
+        title: 'Choose the pump',
+        body: 'Make a one-scan pulse from PUMP ALTERNATE, then toggle B3:0/2 with it. Put XIC AUTO RUN in front of the toggle.',
+        logic: 'IF AUTO RUN AND (pulse AND pump 2 not selected OR no pulse AND pump 2 selected) THEN pump 2 is selected.',
+        ask: 'STOP must bring you back to Pump #1. How does XIC AUTO RUN in front of the toggle do that?',
+        answer: 'When STOP drops AUTO RUN, the toggle rung goes false and OTE writes 0 to B3:0/2. "Pump 2 selected" is now 0, which means Pump #1.',
+      },
+      {
+        title: 'Remember who ran last',
+        body: 'Latch B3:0/3 when Pump #2 runs and unlatch it when Pump #1 runs.',
+        ask: 'Why not use B3:0/2 (pump 2 selected) for JOG?',
+        answer: 'STOP resets it. If Pump #2 was running and you press STOP, B3:0/2 says Pump #1, but the pump that ran last is Pump #2.',
+      },
+      {
+        title: 'The two pump rungs',
+        body: 'Each pump has two reasons to run: AUTO with this pump selected, or JOG with this pump last. Put the two reasons in parallel.',
+        logic: 'IF (AUTO RUN AND pump 2 NOT selected) OR (JOG RUN AND pump 2 did NOT run last) THEN Pump #1.',
+        ask: 'Can both pumps ever be on in the same scan?',
+        answer: 'No. Each reason uses opposite contacts on the same bit in the two rungs, so the choice is always one or the other.',
       },
     ],
     hints: [
-      'Solve it in this order: auto-run bit, jog bit, pump selection, two pump outputs, lights. Test each rung before the next.',
-      'The run bits do not care which pump is selected. Each pump rung is then "a run bit is on" and "this pump is selected".',
-      'Alternate: XIC I:0/5, ONS B3:1/0, OTE B3:1/1. Then a branch of (XIC B3:1/1, XIO B3:0/2) and (XIO B3:1/1, XIC B3:0/2) drives OTE B3:0/2.',
+      'Solve it in this order: AUTO run bit, JOG run bit, pump choice, last pump, two pump outputs. Test each rung before the next.',
+      'The run bits do not care which pump is used. Pump choice is a toggle that only works while AUTO runs. "Ran last" is a latch set by Pump #2 and cleared by Pump #1. Each pump rung is a branch with an AUTO path and a JOG path.',
+      'Pulse: XIC I:0/5, ONS B3:1/0, OTE B3:1/1. Toggle: XIC B3:0/0, then a branch of (XIC B3:1/1, XIO B3:0/2) and (XIO B3:1/1, XIC B3:0/2), OTE B3:0/2. Last pump: XIC O:0/1 OTL B3:0/3 and XIC O:0/0 OTU B3:0/3.',
+    ],
+    walkthrough: [
+      {
+        rung: 'XIC I:0/0 XIC I:0/1 XIO I:0/4 BST XIC I:0/3 NXB XIC B3:0/0 BND OTE B3:0/0 // AUTO run',
+        why: 'A start/stop station that only exists in AUTO. Leaving AUTO, pressing STOP or pressing the E-stop breaks the seal-in.',
+      },
+      {
+        rung: 'XIC I:0/0 XIC I:0/2 XIC I:0/3 OTE B3:0/1 // JOG run',
+        why: 'No seal-in, so the bit follows the START button. The selector cannot be in AUTO and JOG at once, so the two run bits never overlap.',
+      },
+      {
+        rung: 'XIC I:0/5 ONS B3:1/0 OTE B3:1/1 // One pulse per press of PUMP ALTERNATE',
+        why: 'ONS is true for one scan when the button goes down. Without it the toggle below would flip on every scan while your finger is on the button.',
+      },
+      {
+        rung: 'XIC B3:0/0 BST XIC B3:1/1 XIO B3:0/2 NXB XIO B3:1/1 XIC B3:0/2 BND OTE B3:0/2 // Toggle the selected pump, reset on STOP',
+        why: 'The first path turns the bit on if it was off. The second path keeps it on between pulses. XIC B3:0/0 in front clears it as soon as AUTO stops, so the next start uses Pump #1.',
+      },
+      {
+        rung: 'BST XIC B3:0/0 XIO B3:0/2 NXB XIC B3:0/1 XIO B3:0/3 BND OTE O:0/0 // Pump #1',
+        why: 'The upper path is AUTO with Pump #1 selected. The lower path is JOG when Pump #2 was not the last to run.',
+      },
+      {
+        rung: 'BST XIC B3:0/0 XIC B3:0/2 NXB XIC B3:0/1 XIC B3:0/3 BND OTE O:0/1 // Pump #2',
+        why: 'The same two paths with the opposite contacts. That makes it impossible for both pumps to run.',
+      },
+      {
+        rung: 'XIC O:0/1 OTL B3:0/3 // Pump #2 ran last',
+        why: 'As soon as Pump #2 runs, the bit is latched. It stays on after the pump has stopped, which is what JOG needs.',
+      },
+      {
+        rung: 'XIC O:0/0 OTU B3:0/3 // Pump #1 ran last',
+        why: 'Pump #1 clears the same bit. A latch always needs an unlatch somewhere.',
+      },
     ],
     tests: [
       {
-        name: 'AUTO starts, seals in and stops one pump',
+        name: 'AUTO starts Pump #1, seals in and stops',
+        see: 'seal-in',
         run(b) {
           b.select('L');
-          b.check(!b.on('pump1') && !b.on('pump2'), 'A pump runs before Start is pressed.');
+          b.check(!b.on('pump1') && !b.on('pump2'), 'A pump runs before START is pressed.');
           b.tap('green');
           b.run(1);
-          b.check(b.on('pump1') !== b.on('pump2'), 'In AUTO, exactly one pump should keep running after Start is tapped.');
-          b.check(b.on('greenLight') && !b.on('redLight'), 'While a pump runs, green should be on and red off.');
-          b.tap('red');
-          b.check(!b.on('pump1') && !b.on('pump2'), 'Stop should turn the pump off.');
-          b.check(b.on('redLight') && !b.on('greenLight'), 'With no pump running, red should be on and green off.');
+          b.check(b.on('pump1') && !b.on('pump2'), 'In AUTO, Pump #1 alone should keep running after START is tapped.');
+          b.tap('stop');
+          b.run(0.5);
+          b.check(!b.on('pump1') && !b.on('pump2'), 'STOP should turn the pump off.');
         },
       },
       {
         name: 'Alternate swaps pumps, once per press',
+        see: 'one-shot',
         run(b) {
           b.select('L');
           b.tap('green');
-          const first = b.on('pump1');
-          b.check(first !== b.on('pump2'), 'Exactly one pump should run in AUTO.');
+          b.check(b.on('pump1'), 'Pump #1 does not start in AUTO.');
           b.press('alternate');
           b.run(1, () => b.check(!(b.on('pump1') && b.on('pump2')), 'Both pumps ran at the same time.'));
-          b.check(
-            b.on('pump1') === !first && b.on('pump2') === first,
-            'Holding PUMP ALTERNATE should swap the pumps exactly once. Use a one-shot (ONS).',
-          );
+          b.check(!b.on('pump1') && b.on('pump2'), 'Holding PUMP ALTERNATE should swap to Pump #2 exactly once. Use a one-shot (ONS).');
           b.release('alternate');
+          b.run(0.5);
+          b.check(b.on('pump2'), 'Pump #2 should keep running after PUMP ALTERNATE is released.');
           b.tap('alternate');
-          b.check(b.on('pump1') === first && b.on('pump2') === !first, 'A second press should swap back.');
+          b.check(b.on('pump1') && !b.on('pump2'), 'A second press should swap back to Pump #1.');
         },
       },
       {
-        name: 'JOG runs only while Start is held',
+        name: 'STOP resets to Pump #1',
+        see: 'enable-bits',
         run(b) {
-          b.select('R');
-          b.press('green');
-          b.check(b.on('pump1') !== b.on('pump2'), 'In JOG, holding Start should run the selected pump.');
-          b.release('green');
-          b.check(!b.on('pump1') && !b.on('pump2'), 'In JOG the pump should stop when Start is released.');
+          b.select('L');
+          b.tap('green');
+          b.tap('alternate');
+          b.check(b.on('pump2'), 'PUMP ALTERNATE should switch to Pump #2.');
+          b.tap('stop');
+          b.check(!b.on('pump1') && !b.on('pump2'), 'STOP should turn the pump off.');
+          b.tap('green');
+          b.check(b.on('pump1') && !b.on('pump2'), 'After STOP, the next START should run Pump #1. Clear the pump selection when AUTO stops.');
+        },
+      },
+      {
+        name: 'JOG runs only the pump that ran last',
+        see: 'seal-in',
+        run(b) {
+          for (const last of ['pump1', 'pump2', 'pump1']) {
+            b.select('L');
+            b.tap('green');
+            if (last === 'pump2') b.tap('alternate');
+            b.check(b.on(last), 'START should run Pump #1, and PUMP ALTERNATE should switch to Pump #2.');
+            b.run(0.5);
+            b.tap('stop');
+            const other = last === 'pump1' ? 'pump2' : 'pump1';
+            const [name, wrong] = last === 'pump1' ? ['Pump #1', 'Pump #2'] : ['Pump #2', 'Pump #1'];
+            b.select('R');
+            b.check(!b.on('pump1') && !b.on('pump2'), 'In JOG no pump should run until START is held.');
+            b.press('alternate');
+            b.release('alternate');
+            for (let press = 0; press < 2; press++) {
+              b.press('green');
+              b.run(0.5);
+              b.check(b.on(last) && !b.on(other), `${name} ran last, so only ${name} should jog. ${b.on(other) ? `${wrong} is running.` : 'It is not running.'} STOP clears the selection, so remember the last pump in its own bit.`);
+              b.release('green');
+              b.check(!b.on(last), 'In JOG the pump should stop when START is released.');
+            }
+          }
         },
       },
       {
         name: 'OFF and E-stop drop the pumps and they stay off',
+        see: 'xic-xio',
         run(b) {
           b.press('green');
           b.check(!b.on('pump1') && !b.on('pump2'), 'A pump runs with the selector in OFF.');
@@ -322,6 +516,10 @@ export const controlLabs: PlcLab[] = [
             b.run(0.5);
             b.check(!b.on('pump1') && !b.on('pump2'), 'A pump restarts by itself after OFF or E-stop.');
           }
+          b.select('R');
+          b.press('green');
+          b.press('estop');
+          b.check(!b.on('pump1') && !b.on('pump2'), 'The E-stop does not stop the pump in JOG.');
         },
       },
     ],
@@ -330,120 +528,227 @@ export const controlLabs: PlcLab[] = [
     kind: 'plc',
     rig: 'tank',
     id: 15,
-    title: 'Tank Fill and Chatter Prevention',
+    title: 'Chatter Prevention',
     objective:
-      'Keep a tank full with two pumps and a single float switch. Waves make the float bounce, so use timers to make sure the pumps do not bounce with it.',
+      'Keep a tank full with two pumps and a single float switch. Waves make the float bounce, so a timer has to make sure that the pumps do not bounce with it.',
     requirements: [
-      'Selector left (AUTO): Pump #1 starts after the float has been open (low) for 2 s without a break.',
-      'The pumps stop after the float has been closed (full) for 2 s without a break.',
-      'If Pump #1 has run for 10 s and the tank is still not full, Pump #2 joins in.',
-      'Selector right (JOG): Pump #1 runs only while green is held.',
-      'With waves on, a pump never switches on and off in quick succession.',
-      'Selector center (OFF) or E-stop: both pumps off.',
+      'Selector left (AUTO): START activates the system and STOP deactivates it.',
+      'While activated, Pump #1 starts when the level drops below the float switch.',
+      'Pump #1 keeps running for 15 seconds after the float switch opens again, even if the float bounces.',
+      'Whenever Pump #1 has run continuously for more than 30 seconds, Pump #2 helps.',
+      'Selector right (JOG): the automatic features are off, and both pumps run while START is held.',
+      'After JOG, AUTO needs a new press of START. Selector center (OFF) or E-stop: nothing runs.',
     ],
-    devices: [ESTOP, selector('AUTO', 'OFF', 'JOG'), GREEN],
-    inputs: [ESTOP_IN, ...selectorIn('AUTO', 'JOG'), GREEN_IN, { address: 'I:0/4', symbol: 'FLOAT (1 = FULL)', key: 'float' }],
+    devices: [ESTOP, selector('AUTO', 'OFF', 'JOG'), START, STOP],
+    inputs: [ESTOP_IN, ...selectorIn('AUTO', 'JOG'), START_IN, STOP_IN, { address: 'I:0/5', symbol: 'FLOAT (1 = LOW)', key: 'float' }],
     outputs: [
       { address: 'O:0/0', symbol: 'PUMP #1', key: 'pump1' },
       { address: 'O:0/1', symbol: 'PUMP #2', key: 'pump2' },
     ],
     data: [
-      { address: 'T4:0', symbol: 'LOW DELAY' },
-      { address: 'T4:1', symbol: 'FULL DELAY' },
-      { address: 'T4:2', symbol: 'PUMP 2 DELAY' },
-      { address: 'B3:0/0', symbol: 'FILL REQUEST' },
+      { address: 'B3:0/0', symbol: 'AUTO ACTIVE' },
+      { address: 'B3:0/1', symbol: 'AUTO PUMPING' },
+      { address: 'B3:0/2', symbol: 'JOG RUN' },
+      { address: 'T4:0', symbol: 'KEEP RUNNING 15 S' },
+      { address: 'T4:1', symbol: 'PUMP 2 DELAY 30 S' },
     ],
-    createProcess: () => new Tank({ kind: 'fill', floats: { float: 60 }, valve: 0.3, level: 64 }),
+    createProcess: () => new Tank({ kind: 'fill', floats: { float: 55 }, valve: 0.3, level: 62 }),
+    teaches: [],
     concepts: [
       {
         title: 'Chatter',
-        body: 'Near its switching point a float flips on and off with every ripple. A motor that starts several times a second overheats and burns up its contactor.',
+        body: 'Near its switching point a float flips on and off with every ripple. A motor that starts several times a second overheats and burns up its contactor. That rapid switching is called chatter.',
       },
       {
-        title: 'TON as a filter',
-        body: 'A TON resets every time its rung goes false. A bouncing signal never stays true long enough, so DN only turns on when the signal has been steady for the whole preset. This is called debouncing.',
+        title: 'TOF as a filter',
+        body: 'A TOF turns on at once and waits before it turns off. Every new bounce starts the wait again. So the pump starts right away and stops only after 15 quiet seconds.',
+      },
+      {
+        title: 'How this float is wired',
+        body: 'The switch closes when the float drops, so its bit is 1 when the tank needs water and 0 when the level is high enough. "The float switch opens" means the level is back.',
+      },
+      {
+        title: 'Timing a run',
+        body: 'A TON resets as soon as its rung goes false. Put the pump itself in front of a TON and you measure how long it has run without a break.',
+      },
+    ],
+    steps: [
+      {
+        title: 'Activate and deactivate',
+        body: 'Build the AUTO start/stop rung with B3:0/0, just like in the milestone project.',
+        logic: 'IF the E-stop is healthy AND in AUTO AND STOP is NOT pressed AND (START is pressed OR already active) THEN AUTO ACTIVE.',
+        ask: 'After jogging, AUTO needs a new START. Do you need an extra rung for that?',
+        answer: 'No. Turning the selector away from AUTO breaks the seal-in, and nothing sets it again until START is pressed in AUTO.',
+      },
+      {
+        title: 'Filter the float',
+        body: 'Let AUTO ACTIVE and the float drive a TOF with a 15 second preset. From here on use only T4:0/DN, never the float.',
+        logic: 'IF AUTO is active AND the float says LOW THEN run the 15 s off-delay.',
+        ask: 'The float bounces ten times in two seconds. How often does T4:0/DN change?',
+        answer: 'Once. It turns on with the first bounce. Each later bounce restarts the 15 seconds, so DN stays on.',
+      },
+      {
+        title: 'Make the pumping bit',
+        body: 'Combine AUTO ACTIVE with T4:0/DN into B3:0/1.',
+        logic: 'IF AUTO is active AND the off-delay is on THEN pump.',
+        ask: 'T4:0 already contains AUTO ACTIVE. Why check it again here?',
+        answer: 'STOP must act at once. Without this contact, the TOF would keep the pump running for another 15 seconds after STOP.',
+      },
+      {
+        title: 'Call the second pump',
+        body: 'Time B3:0/1 with a 30 second TON.',
+        logic: 'IF pumping has lasted 30 s THEN Pump #2 joins.',
+        ask: 'Why time B3:0/1 and not the output O:0/0?',
+        answer: 'O:0/0 is also on in JOG, where the automatic features must be off. B3:0/1 is on only in AUTO.',
+      },
+      {
+        title: 'JOG and the outputs',
+        body: 'Make a JOG bit from the selector and START. Then give each pump a branch: its automatic reason, or JOG.',
+        logic: 'IF pumping OR JOG THEN Pump #1. IF the 30 s are over OR JOG THEN Pump #2.',
+        ask: 'Which pumps run in JOG?',
+        answer: 'Both, as the sheet asks, and only while START is held.',
       },
     ],
     hints: [
-      'Never let the float drive a pump directly. Give the "low" signal one TON and the "full" signal another, and use only the DN bits after that.',
-      'Fill request = start when the low timer is done, hold with a seal-in, stop when the full timer is done. It only works in AUTO.',
-      'T4:0 runs on XIO I:0/4 and T4:1 on XIC I:0/4, both 2 s. B3:0/0 seals in from T4:0/DN and breaks on T4:1/DN. T4:2 times B3:0/0 for 10 s and its DN adds Pump #2.',
+      'Never let the float drive a pump directly. Which of the three timers keeps something on for a while after its input goes away?',
+      'Seven rungs: AUTO active, 15 s off-delay, pumping bit, 30 s on-delay, JOG bit, and one rung per pump. The pump rungs combine the automatic and JOG bits with a branch.',
+      'XIC B3:0/0, XIC I:0/5, TOF T4:0 1.0 15. XIC B3:0/0, XIC T4:0/DN, OTE B3:0/1. XIC B3:0/1, TON T4:1 1.0 30. Pump #1 is B3:0/1 or B3:0/2. Pump #2 is T4:1/DN or B3:0/2.',
+    ],
+    walkthrough: [
+      {
+        rung: 'XIC I:0/0 XIC I:0/1 XIO I:0/4 BST XIC I:0/3 NXB XIC B3:0/0 BND OTE B3:0/0 // AUTO active',
+        why: 'The usual start/stop station. Because AUTO is in series, a visit to JOG or OFF deactivates the system.',
+      },
+      {
+        rung: 'XIC B3:0/0 XIC I:0/5 TOF T4:0 1.0 15 // Keep going for 15 s after the float opens',
+        why: 'While the float says LOW the TOF rung is true and DN is on. When the float opens, DN stays on for 15 s. A bounce makes the rung true again and the 15 s start over, so the waves disappear.',
+      },
+      {
+        rung: 'XIC B3:0/0 XIC T4:0/DN OTE B3:0/1 // Automatic pumping',
+        why: 'XIC B3:0/0 makes STOP and the E-stop act at once instead of after the off-delay.',
+      },
+      {
+        rung: 'XIC B3:0/1 TON T4:1 1.0 30 // Pump #1 has run for 30 s',
+        why: 'The TON measures one continuous run. When the pump stops, it resets, so the next run gets its own 30 s.',
+      },
+      {
+        rung: 'XIC I:0/0 XIC I:0/2 XIC I:0/3 OTE B3:0/2 // JOG',
+        why: 'True only while START is held in JOG. It uses no timer, so nothing automatic is involved.',
+      },
+      {
+        rung: 'BST XIC B3:0/1 NXB XIC B3:0/2 BND OTE O:0/0 // Pump #1',
+        why: 'Two reasons to run, in parallel, and one OTE.',
+      },
+      {
+        rung: 'BST XIC T4:1/DN NXB XIC B3:0/2 BND OTE O:0/1 // Pump #2',
+        why: 'The automatic reason is the 30 s timer. In JOG it runs together with Pump #1.',
+      },
     ],
     tests: [
       {
-        name: 'Pump #1 waits 2 s, fills, then waits 2 s to stop',
+        name: 'Pump #1 waits for START and a low level, then runs 15 s longer',
+        see: 'timers',
         run(b) {
           const tank = b.machine<Tank>();
           b.select('L');
+          tank.level = 53;
           b.run(1);
-          b.check(!b.on('pump1'), 'Pump #1 runs although the tank is full.');
-          tank.level = 57;
-          b.run(1.8);
-          b.check(!b.on('pump1'), 'Pump #1 started before the float had been open for 2 s.');
-          b.run(0.5);
-          b.check(b.on('pump1'), 'Pump #1 should start after the float has been open for 2 s.');
-          b.until(() => b.sim.sense('float'), 10, 'Pump #1 did not fill the tank to the float.');
-          b.run(1.8);
-          b.check(b.on('pump1'), 'Pump #1 stopped before the float had been closed for 2 s.');
-          b.run(0.5);
-          b.check(!b.on('pump1'), 'Pump #1 should stop after the float has been closed for 2 s.');
+          b.check(!b.on('pump1'), 'Pump #1 runs before START activates the system.');
+          tank.level = 62;
+          b.tap('green');
+          b.run(1);
+          b.check(!b.on('pump1'), 'Pump #1 runs although the level is above the float.');
+          tank.level = 54;
+          b.run(0.2);
+          b.check(b.on('pump1'), 'Pump #1 should start when the level drops below the float. The float bit is 1 when the tank is LOW.');
+          b.until(() => !b.sim.sense('float'), 10, 'Pump #1 did not fill the tank to the float.');
+          const extra = b.until(() => !b.on('pump1'), 20, 'Pump #1 never stops after the float opens.');
+          b.check(Math.abs(extra - 15) <= 0.3, `Pump #1 ran ${extra.toFixed(1)} s after the float opened. It should be 15 s.`);
         },
       },
       {
-        name: 'Pump #2 helps after 10 s',
+        name: 'Pump #2 helps after 30 s',
+        see: 'timers',
         run(b) {
           const tank = b.machine<Tank>();
           tank.valve = 1;
-          tank.level = 40;
+          tank.level = 50;
           b.select('L');
-          b.until(() => b.on('pump1'), 4, 'Pump #1 did not start with a low tank.');
-          b.run(9.7);
-          b.check(!b.on('pump2'), 'Pump #2 started before Pump #1 had run for 10 s.');
-          b.run(0.6);
-          b.check(b.on('pump1') && b.on('pump2'), 'Pump #2 should join Pump #1 after 10 s.');
-          b.until(() => !b.on('pump1') && !b.on('pump2'), 30, 'The pumps should stop once the tank is full.');
+          b.sim.setPressed('green', true);
+          b.until(() => b.on('pump1'), 1, 'Pump #1 did not start with a low tank.');
+          b.release('green');
+          b.run(29.5);
+          b.check(!b.on('pump2'), 'Pump #2 started before Pump #1 had run for 30 s.');
+          b.run(0.8);
+          b.check(b.on('pump1') && b.on('pump2'), 'Pump #2 should join Pump #1 after 30 s.');
+          b.until(() => !b.on('pump1') && !b.on('pump2'), 60, 'The pumps should stop once the tank is full.');
+          tank.level = 50;
+          b.run(5);
+          b.check(b.on('pump1') && !b.on('pump2'), 'The 30 s must start again for every run of Pump #1.');
         },
       },
       {
         name: 'Waves do not make the pumps chatter',
+        see: 'timers',
         run(b) {
           const tank = b.machine<Tank>();
           tank.waves = true;
           b.select('L');
-          let [was, changed, cycles] = [false, -Infinity, 0];
-          b.run(90, () => {
+          b.tap('green');
+          let [was, changed, cycles] = [b.on('pump1'), -Infinity, 0];
+          b.run(180, () => {
             const now = b.on('pump1');
             if (now === was) return;
-            b.check(b.time - changed >= 1, 'Pump #1 is chattering. Time the float with a TON and use the DN bit.');
+            b.check(b.time - changed >= 1, 'Pump #1 is chattering. Put the float in front of a TOF and use only its DN bit.');
             [was, changed] = [now, b.time];
             cycles++;
           });
-          b.check(cycles >= 2, 'The pump never completed a fill cycle with waves on.');
+          b.check(cycles >= 3, 'The pump never completed a fill cycle with waves on.');
         },
       },
       {
-        name: 'JOG, OFF and E-stop',
+        name: 'JOG runs both pumps while START is held',
+        see: 'enable-bits',
+        run(b) {
+          const tank = b.machine<Tank>();
+          b.select('L');
+          b.tap('green');
+          b.select('R');
+          tank.level = 20;
+          b.run(3);
+          b.check(!b.on('pump1') && !b.on('pump2'), 'In JOG the pumps should wait for the START button.');
+          b.press('green');
+          b.check(b.on('pump1') && b.on('pump2'), 'In JOG, holding START should run both pumps at once.');
+          b.press('estop');
+          b.check(!b.on('pump1') && !b.on('pump2'), 'The E-stop does not stop the pumps in JOG.');
+          b.release('estop');
+          b.release('green');
+          b.check(!b.on('pump1') && !b.on('pump2'), 'In JOG the pumps should stop when START is released.');
+          b.select('L');
+          b.run(2);
+          b.check(!b.on('pump1'), 'After JOG, AUTO started by itself. It should wait for a new press of START.');
+        },
+      },
+      {
+        name: 'STOP, OFF and E-stop act at once',
+        see: 'seal-in',
         run(b) {
           const tank = b.machine<Tank>();
           tank.level = 20;
-          b.run(3);
           b.press('green');
           b.check(!b.on('pump1') && !b.on('pump2'), 'A pump runs with the selector in OFF.');
           b.release('green');
-          b.select('R');
-          b.run(3);
-          b.check(!b.on('pump1'), 'In JOG the pump should wait for the green button.');
-          b.press('green');
-          b.check(b.on('pump1'), 'In JOG, holding green should run Pump #1.');
-          b.press('estop');
-          b.check(!b.on('pump1'), 'The E-stop does not stop Pump #1 in JOG.');
-          b.release('green');
-          b.release('estop');
           b.select('L');
-          b.run(3);
-          b.check(b.on('pump1'), 'Pump #1 should run in AUTO with a low tank.');
-          b.press('estop');
-          b.check(!b.on('pump1') && !b.on('pump2'), 'The E-stop does not stop the pumps in AUTO.');
+          for (const [stop, name] of [['stop', 'STOP'], ['estop', 'The E-stop']] as const) {
+            b.tap('green');
+            b.run(1);
+            b.check(b.on('pump1'), 'Pump #1 should run in AUTO with a low tank.');
+            b.press(stop);
+            b.check(!b.on('pump1') && !b.on('pump2'), `${name} should stop the pumps at once, without waiting for the 15 s timer.`);
+            b.release(stop);
+            b.run(1);
+            b.check(!b.on('pump1'), `Pump #1 restarts by itself after ${name === 'STOP' ? name : 'an E-stop'}.`);
+          }
         },
       },
     ],

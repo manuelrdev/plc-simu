@@ -3,6 +3,7 @@ import { parseAddress } from '../engine/address';
 import type { Process } from '../sim/process';
 import { solveRelay, type RelayInputs, type RelayState, type Wire } from '../sim/relay';
 import { SCAN_MS, Simulation, type SelectorPosition } from '../sim/simulation';
+import type { Topic } from '../academy/topics';
 import type { Lab, PlcLab } from './types';
 
 /** Thrown when a check does not hold. The message is feedback for the student. */
@@ -118,19 +119,20 @@ export interface TestResult {
   name: string;
   pass: boolean;
   feedback: string;
+  see: Topic;
 }
 
 export function runTests(lab: Lab, work: { rungs: Rung[]; wires: Wire[] }): TestResult[] {
-  const attempt = (name: string, body: () => void): TestResult => {
+  const attempt = ({ name, see }: Lab['tests'][number], body: () => void): TestResult => {
     try {
       body();
-      return { name, pass: true, feedback: '' };
+      return { name, pass: true, feedback: '', see };
     } catch (error) {
-      if (error instanceof TestFailure) return { name, pass: false, feedback: error.message };
+      if (error instanceof TestFailure) return { name, pass: false, feedback: error.message, see };
       throw error;
     }
   };
   return lab.kind === 'relay'
-    ? lab.tests.map((t) => attempt(t.name, () => t.run(new RelayBench(work.wires))))
-    : lab.tests.map((t) => attempt(t.name, () => t.run(new Bench(lab, work.rungs))));
+    ? lab.tests.map((t) => attempt(t, () => t.run(new RelayBench(work.wires))))
+    : lab.tests.map((t) => attempt(t, () => t.run(new Bench(lab, work.rungs))));
 }

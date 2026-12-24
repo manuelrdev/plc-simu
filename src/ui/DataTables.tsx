@@ -46,7 +46,7 @@ export function DataTables() {
                       <td key={bit} className="p-px">
                         <button type="button" disabled={file !== 'B3'} title={`${address} ${name(address)}`} aria-label={`${address} is ${on ? 1 : 0}`}
                           onClick={() => mem.writeBit(ref, !on)}
-                          className={`h-5 w-6 rounded-sm ${on ? 'bg-live font-bold text-white dark:text-black' : 'bg-sheet text-muted'} ${file === 'B3' ? 'hover:outline hover:outline-accent' : ''}`}>
+                          className={`h-5 w-6 rounded-sm ${on ? 'bg-live font-bold text-white dark:text-black' : 'bg-surface-2 text-muted'} ${file === 'B3' ? 'hover:outline hover:outline-accent' : ''}`}>
                           {on ? 1 : 0}
                         </button>
                       </td>
@@ -110,7 +110,7 @@ function WordCell({ address }: { address: string }) {
   return (
     <input
       aria-label={address}
-      className="w-14 rounded-sm bg-sheet px-1 text-right select-text"
+      className="w-14 rounded-sm bg-surface-2 px-1 text-right select-text"
       value={draft ?? plc.mem.readWord(ref)}
       onFocus={(e) => { setDraft(e.target.value); e.target.select(); }}
       onChange={(e) => setDraft(e.target.value)}

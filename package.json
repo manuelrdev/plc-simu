@@ -1,7 +1,7 @@
 {
   "name": "plc-simu",
   "productName": "PLC-SIMU",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "PLC-SIMU: EET 343 Edition. A MicroLogix-style ladder logic trainer with interactive lab rigs.",
   "private": true,
   "main": "dist-electron/main.js",

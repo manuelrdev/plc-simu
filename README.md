@@ -1,8 +1,8 @@
 # PLC-SIMU: EET 343 Edition
 
-**Learn ladder logic on machines you cannot break.** PLC-SIMU is a desktop trainer for relay wiring and RSLogix 500 style ladder programming. You write the program, a simulated MicroLogix 1100 scans it, and a conveyor, tank or traffic intersection does exactly what you told it to.
+**Learn ladder logic on machines you cannot break.** PLC-SIMU is a desktop trainer for relay wiring and RSLogix 500 style ladder programming. Guided lessons explain each idea, you write the program, a simulated MicroLogix 1100 scans it, and a conveyor, tank or traffic intersection does exactly what you told it to.
 
-![A running ladder program next to a conveyor that dispenses and counts blocks](docs/conveyor.png)
+![Home screen with the learning roadmap](docs/home.png)
 
 ## Download
 
@@ -22,19 +22,22 @@ The installers are not signed with a paid certificate, so your system asks once 
 
 ## What is inside
 
-- **20 experiments**, from a pushbutton and a lamp to a 4-way intersection with left-turn arrows.
-- **A real scan cycle.** Timers, counters, one-shots, compares, math and processor faults follow RSLogix 500 rules. Run it live, or step one scan at a time.
-- **A ladder editor** with drag and drop, nested branches, live power flow, data tables, and errors in plain English.
-- **A coach, not an answer key.** Each lab explains why it works and has three levels of hints. Auto-Test operates your machine and tells you what went wrong.
+- **20 guided experiments** in five units, from a pushbutton and a lamp to a 4-way intersection with left-turn arrows. Home shows your progress.
+- **PLC Academy.** Twelve short lessons with live circuits, and a dictionary of all 25 instructions with the mistake that everybody makes once.
+- **A coach for every lab.** Milestones with "think first" questions, a live I/O map, and four levels of hints that end in a guided walkthrough. Auto-Test operates your machine and tells you what went wrong and what to read again.
+- **A real scan cycle.** Timers, counters, one-shots, compares, math and processor faults follow RSLogix 500 rules. In STEP mode you see what each scan reads, solves and writes.
+- **A relay trainer** with wires that run neatly through ducts, colours for +24 V, 0 V and switched wires, and moving dashes where current flows.
+- **A free sandbox** with six machines and no goals.
 
 | | |
 | --- | --- |
-| ![Traffic intersection](docs/traffic.png) | ![Hardwired relay trainer](docs/relay.png) |
-| ![Condensate tank](docs/tank.png) | ![Dark mode](docs/dark.png) |
+| ![A running ladder program next to a conveyor that dispenses blocks](docs/conveyor.png) | ![Hardwired relay trainer](docs/relay.png) |
+| ![Traffic intersection](docs/traffic.png) | ![Lesson with a live ladder program](docs/academy.png) |
 
 ## Good to know
 
-- Your work is saved automatically. **Save…** writes all 20 labs to one `.plcsimu` file that you can back up or hand in.
+- Your work is saved automatically. **Save** writes all labs and your progress to one `.plcsimu` file that you can back up or hand in. Files from version 1 still open.
+- **Settings** checks GitHub for a new version and downloads the installer for your system.
 - Shift-click a pushbutton to keep it held while you press another one.
 - The MicroLogix 1100 uses `ONS` for an in-line one-shot. `OSR` is an output with a storage bit and an output bit.
 - The simulated scan takes 10 ms. A real controller is faster, so a self-resetting timer loses slightly more time here.
@@ -46,11 +49,11 @@ You need [Node.js](https://nodejs.org) 22 or later.
 ```bash
 npm install
 npm start        # build and open the app
-npm test         # engine tests, plus a reference solution for every lab
+npm test         # all tests, including a solution for every lab
 npm run dist     # make installers for your system
 ```
 
-The scan engine is in `src/engine`, the machines in `src/sim`, and the lab guides and auto-tests in `src/labs`. The reference solutions are in `tests/solutions.ts`, so look there only if you want the answers.
+The scan engine is in `src/engine`, the machines in `src/sim`, the lab guides, walkthroughs and auto-tests in `src/labs`, and the lessons in `src/academy`. The tests run every walkthrough against its own auto-test.
 
 ---
 

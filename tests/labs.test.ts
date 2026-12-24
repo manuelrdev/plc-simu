@@ -3,7 +3,7 @@ import { normalizeAddress, parseAddress } from '../src/engine/address';
 import { validate } from '../src/engine/validate';
 import { runTests } from '../src/labs/bench';
 import { LABS } from '../src/labs';
-import { ladder } from './mnemonic';
+import { ladder } from '../src/engine/mnemonic';
 import { ladderSolutions, relaySolutions } from './solutions';
 
 const failures = (id: number, work: Parameters<typeof runTests>[1]) =>
@@ -43,10 +43,10 @@ describe('auto-test feedback catches typical mistakes', () => {
   const feedback = (id: number, text: string) => failures(id, { rungs: ladder(text), wires: [] }).join('\n');
 
   it('XIO on an NC E-stop', () => {
-    expect(feedback(4, 'XIO I:0/0 XIC I:0/3 OTE O:0/0')).toContain('does not run while the green button is held');
+    expect(feedback(6, 'XIO I:0/0 BST XIC I:0/3 NXB XIC O:0/0 BND OTE O:0/0')).toContain('does not keep running after green is tapped');
   });
   it('a float wired straight to the pump chatters', () => {
-    expect(feedback(15, 'XIC I:0/0 XIC I:0/1 XIO I:0/4 OTE O:0/0')).toContain('chattering');
+    expect(feedback(15, 'XIC I:0/0 XIC I:0/1 XIC I:0/5 OTE O:0/0')).toContain('chattering');
   });
   it('conflicting greens', () => {
     expect(feedback(20, 'XIO I:0/15 BST OTE O:0/2 NXB OTE O:0/8 BND')).toContain('CRASH RISK');

@@ -1,13 +1,16 @@
 import { create } from 'zustand';
+import type { Topic } from './academy/topics';
 import { normalizeAddress } from './engine/address';
 import { newInstr, newRung, OPS, type Op, type Rung } from './engine/instructions';
 import type { PlcMode } from './engine/plc';
 import { validate, type Issue } from './engine/validate';
-import { labById } from './labs';
+import { isSandbox, labById, LABS } from './labs';
 import type { PlcLab } from './labs/types';
 import * as edit from './ladder/edit';
-import { emptyWork, parseProject, serialize, type Project, type Work } from './project';
+import { emptyProject, emptyWork, isStarted, parseProject, serialize, type Project, type Work } from './project';
+import { parseSettings, type Settings } from './settings';
 import { solveRelay, type RelayInputs, type RelayState, type Wire } from './sim/relay';
+import { scanReport, snapshot, type ScanReport } from './sim/scan-report';
 import { SCAN_MS, Simulation } from './sim/simulation';
 
 export type Selection =
@@ -19,10 +22,31 @@ export type Selection =
 /** Something being dragged: a new instruction from the palette, or one already on a rung. */
 export type Drag = { op: Op } | { nodeId: string; op: Op };
 
+/** Screens of the app. A free workspace is a lab without tests. */
+export type View = 'home' | 'lab' | 'sandbox' | 'academy';
+
+/** The file that Save writes to. */
+interface ProjectRef {
+  name: string;
+  /** In the projects folder, so it can be written without asking again. */
+  inProjects: boolean;
+}
+
 interface State {
+  view: View;
+  settingsOpen: boolean;
+  tourOpen: boolean;
+  /** Academy drawer over the workspace, and what it shows. */
+  helpOpen: boolean;
+  topic: Topic;
+  settings: Settings;
+
   labId: number;
   work: Work;
   project: Project;
+  /** The project as it was last written to or read from a file. */
+  savedProject: Project | null;
+  file: ProjectRef | null;
   past: Work[];
   future: Work[];
   selection: Selection;
@@ -34,22 +58,31 @@ interface State {
   mode: PlcMode;
   speed: number;
   issues: Issue[] | null;
+  /** What the last STEP changed. */
+  report: ScanReport | null;
 
   relayInputs: RelayInputs;
   relay: RelayState;
 
-  theme: 'light' | 'dark';
   guideOpen: boolean;
   notice: { text: string; error: boolean } | null;
 
+  /** Open an experiment or a free workspace. */
   openLab(id: number): void;
+  show(view: 'home' | 'academy'): void;
+  /** Explain something: in a drawer over the workspace, or on the Academy page. */
+  explain(topic?: Topic): void;
+  closeHelp(): void;
+  setSettingsOpen(open: boolean): void;
+  setTourOpen(open: boolean): void;
+  configure(settings: Partial<Settings>): void;
   change(work: Partial<Work>): boolean;
   undo(): void;
   redo(): void;
   select(selection: Selection): void;
   setDrag(drag: Drag | null): void;
 
-  insert(op: Op, slot?: edit.Slot): void;
+  insert(op: Op, slot?: edit.Slot, args?: string[]): void;
   move(id: string, slot: edit.Slot): void;
   addRung(): void;
   addBranch(): void;
@@ -64,16 +97,29 @@ interface State {
   setRelayInputs(inputs: Partial<RelayInputs>): void;
   setWires(wires: Wire[]): void;
 
-  setTheme(theme: 'light' | 'dark'): void;
   toggleGuide(): void;
   notify(text: string, error?: boolean): void;
-  loadProject(text: string): void;
+  toggleStep(step: number): void;
+  markPassed(): void;
+  resetProgress(): void;
+  /** Replace the project. Throws when the text is not a project. */
+  loadProject(text: string, file: ProjectRef | null): void;
+  markSaved(project: Project, file: ProjectRef): void;
   newProject(): void;
 }
 
-const STORAGE = { project: 'plc-simu.project', lab: 'plc-simu.lab', theme: 'plc-simu.theme' };
+const STORAGE = {
+  project: 'plc-simu.project',
+  file: 'plc-simu.file',
+  lab: 'plc-simu.lab',
+  settings: 'plc-simu.settings',
+  /** Version 1 kept only the theme. */
+  oldTheme: 'plc-simu.theme',
+};
 const UNDO_LIMIT = 100;
 const RELAY_REST: RelayInputs = { power: true, s1: false, s2: false };
+
+const withWork = (project: Project, labId: number, work: Work): Project => ({ ...project, labs: { ...project.labs, [labId]: work } });
 
 const createSim = (labId: number): Simulation | null => {
   const lab = labById(labId);
@@ -82,7 +128,7 @@ const createSim = (labId: number): Simulation | null => {
 
 /** Everything that starts fresh when a lab opens. */
 function openWork(labId: number, project: Project) {
-  const work = project[labId] ?? emptyWork();
+  const work = project.labs[labId] ?? emptyWork();
   return {
     labId,
     work,
@@ -92,24 +138,32 @@ function openWork(labId: number, project: Project) {
     sim: createSim(labId),
     mode: 'PROG' as const,
     issues: null,
+    report: null,
     relayInputs: RELAY_REST,
     relay: solveRelay(work.wires, RELAY_REST, false),
   };
 }
 
-function restore(): { labId: number; project: Project } {
+/** Read one stored value. Damaged storage counts as empty. */
+function restore<T>(key: string, read: (text: string) => T, fallback: T): T {
   try {
-    const saved = localStorage.getItem(STORAGE.project);
-    return { labId: labById(Number(localStorage.getItem(STORAGE.lab))).id, project: saved ? parseProject(saved) : {} };
+    const text = localStorage.getItem(key);
+    return text === null ? fallback : read(text);
   } catch {
-    return { labId: 1, project: {} };
+    return fallback;
   }
 }
 
-const initial = restore();
-/** Follow the system until the student picks a theme. */
-const startsDark =
-  (localStorage.getItem(STORAGE.theme) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+const initialProject = restore(STORAGE.project, parseProject, emptyProject());
+const initialFile = restore<{ file: ProjectRef | null; dirty: boolean }>(
+  STORAGE.file,
+  (text) => {
+    const { name, inProjects, dirty } = JSON.parse(text);
+    return typeof name === 'string' ? { file: { name, inProjects: inProjects === true }, dirty: dirty !== false } : { file: null, dirty: true };
+  },
+  { file: null, dirty: true },
+);
+const initialSettings = parseSettings(localStorage.getItem(STORAGE.settings), localStorage.getItem(STORAGE.oldTheme));
 
 export const useStore = create<State>()((set, get) => {
   /** Record an undo step and apply new work. */
@@ -120,7 +174,7 @@ export const useStore = create<State>()((set, get) => {
       past: [...s.past.slice(1 - UNDO_LIMIT), s.work],
       future: [],
       issues: null,
-      project: { ...s.project, [s.labId]: work },
+      project: withWork(s.project, s.labId, work),
     }));
 
   const travel = (from: 'past' | 'future', to: 'past' | 'future') => {
@@ -131,7 +185,7 @@ export const useStore = create<State>()((set, get) => {
       work,
       selection: null,
       issues: null,
-      project: { ...s.project, [s.labId]: work },
+      project: withWork(s.project, s.labId, work),
       [from]: s[from].slice(0, -1),
       [to]: [...s[to], s.work],
     });
@@ -161,16 +215,36 @@ export const useStore = create<State>()((set, get) => {
   };
 
   return {
-    project: initial.project,
-    ...openWork(initial.labId, initial.project),
+    view: 'home',
+    settingsOpen: false,
+    tourOpen: !initialSettings.tourSeen,
+    helpOpen: false,
+    topic: 'circuits',
+    settings: initialSettings,
+    project: initialProject,
+    savedProject: initialFile.dirty ? null : initialProject,
+    file: initialFile.file,
+    ...openWork(labById(restore(STORAGE.lab, Number, 1)).id, initialProject),
     drag: null,
     frame: 0,
-    speed: 1,
-    theme: startsDark ? 'dark' : 'light',
+    speed: initialSettings.speed,
     guideOpen: true,
     notice: null,
 
-    openLab: (id) => set((s) => openWork(id, s.project)),
+    openLab: (id) =>
+      set((s) => ({
+        view: isSandbox(id) ? 'sandbox' : 'lab',
+        helpOpen: false,
+        // Coming back to the same lab finds the machine as it was left.
+        ...(id === s.labId ? {} : openWork(id, s.project)),
+      })),
+    show: (view) => set({ view, helpOpen: false }),
+    explain: (topic = get().topic) =>
+      set((s) => ({ topic, ...(s.view === 'lab' || s.view === 'sandbox' ? { helpOpen: true } : { view: 'academy' as const }) })),
+    closeHelp: () => set({ helpOpen: false }),
+    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setTourOpen: (tourOpen) => set({ tourOpen }),
+    configure: (changes) => set((s) => ({ settings: { ...s.settings, ...changes }, speed: changes.speed ?? s.speed })),
     change: (changes) => {
       if (!editable()) return false;
       apply({ ...get().work, ...changes });
@@ -181,7 +255,7 @@ export const useStore = create<State>()((set, get) => {
     select: (selection) => set({ selection }),
     setDrag: (drag) => set({ drag }),
 
-    insert: (op, at) => {
+    insert: (op, at, args) => {
       if (!editable()) return;
       const { work, selection } = get();
       const { output } = OPS[op];
@@ -197,7 +271,7 @@ export const useStore = create<State>()((set, get) => {
         }
         slot = edit.defaultSlot(rung, output);
       }
-      const node = newInstr(op);
+      const node = newInstr(op, args);
       editRungs(edit.insertNode(rungs, slot, node), { type: 'nodes', ids: [node.id] });
     },
     move: (id, slot) => {
@@ -268,12 +342,14 @@ export const useStore = create<State>()((set, get) => {
         }
         sim.plc.start(work.rungs, mode);
       }
-      set({ mode, selection: null, notice: null });
+      set({ mode, selection: null, notice: null, report: null });
     },
     step: (scans) => {
-      const { sim } = get();
+      const { sim, work } = get();
       if (sim?.plc.mode !== 'STEP') return;
+      const before = snapshot(sim.plc.mem);
       for (let i = 0; i < scans && sim.plc.running; i++) sim.tick();
+      set({ report: scanReport(before, sim.plc, work.rungs) });
     },
     setSpeed: (speed) => set({ speed }),
     setRelayInputs: (inputs) => {
@@ -285,27 +361,39 @@ export const useStore = create<State>()((set, get) => {
       refreshRelay();
     },
 
-    setTheme: (theme) => {
-      localStorage.setItem(STORAGE.theme, theme);
-      set({ theme });
-    },
     toggleGuide: () => set((s) => ({ guideOpen: !s.guideOpen })),
     notify: (text, error = false) => set({ notice: { text, error } }),
-    loadProject: (text) => {
-      try {
-        const project = parseProject(text);
-        set((s) => ({ project, ...openWork(s.labId, project) }));
-        get().notify('Project opened.');
-      } catch (error) {
-        get().notify((error as Error).message, true);
-      }
+    toggleStep: (step) =>
+      set(({ project, labId }) => {
+        const done = project.steps[labId] ?? [];
+        const next = done.includes(step) ? done.filter((n) => n !== step) : [...done, step];
+        return { project: { ...project, steps: { ...project.steps, [labId]: next } } };
+      }),
+    markPassed: () =>
+      set(({ project, labId }) =>
+        project.passed.includes(labId) || isSandbox(labId) ? {} : { project: { ...project, passed: [...project.passed, labId] } }),
+    resetProgress: () => set((s) => ({ project: { ...s.project, passed: [], steps: {} } })),
+    loadProject: (text, file) => {
+      const project = parseProject(text);
+      set((s) => ({ project, savedProject: file && project, file, ...openWork(s.labId, project) }));
     },
+    markSaved: (savedProject, file) => set({ savedProject, file }),
     newProject: () => {
-      set((s) => ({ project: {}, ...openWork(s.labId, {}) }));
-      get().notify('Started a new project.');
+      const project = emptyProject();
+      set({ project, savedProject: project, file: null, ...openWork(1, project) });
     },
   };
 });
+
+/** There is work that no file has yet. */
+export const hasUnsavedWork = ({ project, savedProject }: Pick<State, 'project' | 'savedProject'>): boolean =>
+  project !== savedProject && (Object.values(project.labs).some(isStarted) || project.passed.length > 0);
+
+/** The experiment to go on with: the last one opened, or the first that has not passed. */
+export function nextLab({ project, labId }: Pick<State, 'project' | 'labId'>): number {
+  if (!isSandbox(labId) && !project.passed.includes(labId)) return labId;
+  return LABS.find((l) => !project.passed.includes(l.id))?.id ?? LABS[0].id;
+}
 
 /** Symbol for an address: the student's own, or the lab's I/O label. */
 export function symbolFor(address: string, labId: number, symbols: Record<string, string>): string {
@@ -319,6 +407,10 @@ export function symbolFor(address: string, labId: number, symbols: Record<string
 /** Keep the student's work across restarts without an explicit save. */
 useStore.subscribe((s, before) => {
   if (s.project !== before.project) localStorage.setItem(STORAGE.project, serialize(s.project));
+  if (s.project !== before.project || s.savedProject !== before.savedProject || s.file !== before.file) {
+    localStorage.setItem(STORAGE.file, JSON.stringify({ ...s.file, dirty: s.project !== s.savedProject }));
+  }
+  if (s.settings !== before.settings) localStorage.setItem(STORAGE.settings, JSON.stringify(s.settings));
   if (s.labId !== before.labId) localStorage.setItem(STORAGE.lab, String(s.labId));
 });
 
@@ -327,11 +419,12 @@ export function startLoop(): void {
   let last = performance.now();
   let owed = 0;
   const frame = (now: number) => {
-    const { sim, speed, mode } = useStore.getState();
+    const { sim, speed, mode, view } = useStore.getState();
     // After a pause such as a hidden window, resume from now instead of catching up.
     owed += Math.min(now - last, 100) * speed;
     last = now;
-    if (sim) {
+    if (view === 'home' || view === 'academy') owed = 0;
+    else if (sim) {
       if (sim.plc.mode === 'STEP') owed = 0;
       for (; owed >= SCAN_MS; owed -= SCAN_MS) sim.tick();
       useStore.setState((s) => ({ frame: s.frame + 1, mode: sim.plc.mode }));

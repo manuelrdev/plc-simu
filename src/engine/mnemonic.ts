@@ -1,4 +1,4 @@
-import { newId, newInstr, newRung, OPS, type LadderNode, type Op, type Rung } from '../src/engine/instructions';
+import { newId, newInstr, newRung, OPS, type LadderNode, type Op, type Rung } from './instructions';
 
 /**
  * Build rungs from RSLogix-style text, one rung per line. Branches use BST / NXB / BND.

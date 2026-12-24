@@ -2,6 +2,7 @@ import { parseAddress } from '../engine/address';
 import { timersUsed } from '../labs/timer-labs';
 import type { PumpStation } from '../sim/pumps';
 import { useStore } from '../store';
+import { AddressTag } from './AddressTag';
 import { Pump } from './TankScene';
 
 const FRAME = { className: 'w-full rounded', style: { background: 'var(--scene)' }, role: 'img' } as const;
@@ -20,6 +21,7 @@ export function GameShowScene() {
           {on && <circle cx={x} cy={92} r={40} fill={color} opacity={0.35} />}
           <path d={`M${x - 24} 118V96a24 24 0 0 1 48 0v22Z`} fill={color} opacity={on ? 1 : 0.28} />
           <text x={x} y={212} textAnchor="middle" fontSize={56} fontWeight={800} fill={on ? color : '#8b97a1'}>{name}</text>
+          <AddressTag point={`lamp${name}`} name="LAMP" x={x} y={236} />
         </g>
       ))}
     </svg>
@@ -38,6 +40,7 @@ export function PumpScene() {
             <path d={`M${x} 90V24H${x + 110}`} stroke={on ? '#3f93d8' : 'var(--steel)'} strokeWidth={14} fill="none" />
             <Pump x={x} y={110} on={!!on} failed={false} label={`PUMP #${i + 1}`} size={52} />
             <text x={x} y={202} textAnchor="middle" fontSize={14} className="font-mono" fill="var(--muted)">{runtime[i].toFixed(1)} s run</text>
+            <AddressTag point={`pump${i + 1}`} name="" x={x} y={222} />
           </g>
         );
       })}
@@ -67,7 +70,7 @@ export function StopwatchScene() {
   const units = [['HOURS', 3], ['MINUTES', 2], ['SECONDS', 1]] as const;
   return (
     <svg viewBox="0 0 640 220" {...FRAME} aria-label={units.map(([name, n]) => `${plc.mem.C5[n].acc} ${name}`).join(' ')}>
-      <rect x={70} y={40} width={500} height={150} rx={8} fill="#161b1f" />
+      <rect x={70} y={36} width={500} height={150} rx={10} fill="#0f151d" stroke="var(--steel)" strokeWidth={4} />
       {units.map(([name, n], i) => {
         const x = 100 + i * 160;
         return (
@@ -78,6 +81,7 @@ export function StopwatchScene() {
           </g>
         );
       })}
+      <text x={320} y={208} textAnchor="middle" fontSize={13} fontWeight={700} className="font-mono" fill="var(--ink)">PRESSES C5:0 = {plc.mem.C5[0].acc}</text>
     </svg>
   );
 }
@@ -93,9 +97,10 @@ export function StrobeScene() {
           <path d={`M${x - 42} 140V92a42 42 0 0 1 84 0v48Z`} fill={on ? '#fff9c9' : '#b9a94a'} stroke="#39434c" strokeWidth={3} opacity={on ? 1 : 0.5} />
           <rect x={x - 54} y={140} width={108} height={20} rx={3} fill="#39434c" />
           <text x={x} y={182} textAnchor="middle" fontSize={13} fontWeight={700} fill="var(--ink)">{name}</text>
+          <AddressTag point={`strobe${name.at(-1)}`} name="" x={x} y={200} />
         </g>
       ))}
-      <text x={320} y={222} textAnchor="middle" fontSize={14} fontWeight={700} fill={used > 2 ? 'var(--danger)' : 'var(--muted)'}>
+      <text x={320} y={226} textAnchor="middle" fontSize={14} fontWeight={700} fill={used > 2 ? 'var(--danger)' : 'var(--muted)'}>
         Timers used: {used} of 2
       </text>
     </svg>

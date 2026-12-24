@@ -1,17 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { COMMANDS } from '../academy/commands';
 import type { PlcMode } from '../engine/plc';
 import { OPS, type Op, type OpInfo } from '../engine/instructions';
+import { ladder } from '../engine/mnemonic';
+import { SPEEDS } from '../settings';
 import { useStore } from '../store';
 import { Button, Tabs } from '../ui/controls';
+import { Icon, type IconName } from '../ui/icons';
 import { DataTables } from '../ui/DataTables';
 import { startDrag } from './drag';
 import { findNode } from './edit';
 import { Inspector } from './Inspector';
+import { LadderPreview } from './LadderPreview';
 import { rungWidth } from './layout';
 import { RungView } from './RungView';
+import { ScanStrip } from './ScanStrip';
 
 const GROUPS = (['Bit', 'Timer/Counter', 'Compare', 'Math/Move'] as const).map((id) => ({ id, label: id }));
-const SPEEDS = [0.25, 0.5, 1, 2, 5, 20];
+const OPS_IN = Object.fromEntries(
+  GROUPS.map(({ id }) => [id, (Object.keys(OPS) as Op[]).filter((op) => OPS[op].group === id)]),
+) as Record<OpInfo['group'], Op[]>;
 /** Redraw the ladder every few display frames; the scene needs 60 fps, numbers do not. */
 const LADDER_FRAMES = 4;
 const GUTTERS = 52;
@@ -42,21 +50,22 @@ export function LadderPane() {
   const reveal = (rung: number) => list.current?.querySelector(`[data-rung="${rung}"]`)?.scrollIntoView({ block: 'nearest' });
 
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-sheet">
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-2">
       <ModeBar />
       {mode === 'PROG' && <Palette />}
+      {mode === 'STEP' && <ScanStrip />}
       <div ref={list} className="min-h-40 flex-1 overflow-auto" onPointerDown={(e) => e.target === e.currentTarget && select(null)}>
         {rungs.map((rung, i) => (
           <RungView key={rung.id} rung={rung} index={i} width={rungsWidth} plc={mode === 'PROG' ? null : sim.plc} flagged={flagged} />
         ))}
         {mode === 'PROG' && (
-          <Button className="m-3 ml-15" onClick={addRung}>+ Add rung</Button>
+          <Button className="m-3 ml-15" icon="plus" onClick={addRung}>Add rung</Button>
         )}
       </div>
       {mode === 'PROG' && single?.kind === 'instr' && <Inspector key={single.id} node={single} />}
       <BottomPanel onReveal={reveal} />
       {drag && (
-        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded border border-accent bg-accent-soft px-2 py-1 font-mono text-xs font-bold text-accent"
+        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded border border-accent bg-accent-soft px-2 py-1 font-mono text-xs font-bold text-accent shadow-float"
           style={{ left: 'var(--drag-x)', top: 'var(--drag-y)' }}>
           {drag.op}
         </div>
@@ -65,10 +74,10 @@ export function LadderPane() {
   );
 }
 
-const MODES: { id: Exclude<PlcMode, 'FAULT'>; label: string; title: string }[] = [
-  { id: 'PROG', label: 'PROGRAM', title: 'Edit the ladder. Outputs are off.' },
-  { id: 'RUN', label: 'RUN', title: 'Scan continuously.' },
-  { id: 'STEP', label: 'STEP', title: 'Run one scan at a time.' },
+const MODES: { id: Exclude<PlcMode, 'FAULT'>; label: string; title: string; icon: IconName }[] = [
+  { id: 'PROG', label: 'PROGRAM', title: 'Edit the ladder. Outputs are off.', icon: 'code' },
+  { id: 'RUN', label: 'RUN', title: 'Scan continuously.', icon: 'play' },
+  { id: 'STEP', label: 'STEP', title: 'Run one scan at a time.', icon: 'step' },
 ];
 
 function ModeBar() {
@@ -78,20 +87,21 @@ function ModeBar() {
   const hasSelection = useStore((s) => s.selection !== null);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
-  const colors = { PROG: 'bg-accent text-white dark:text-black', RUN: 'bg-live text-white dark:text-black', STEP: 'bg-warn text-white dark:text-black' };
+  const colors = { PROG: 'bg-primary text-white', RUN: 'bg-live text-on-status', STEP: 'bg-warn text-on-status' };
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-      <div role="radiogroup" aria-label="Processor mode" className="flex overflow-hidden rounded border border-line">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-1 px-3 py-2">
+      <div role="radiogroup" aria-label="Processor mode" className="flex overflow-hidden rounded-md border border-line">
         {MODES.map((m) => (
           <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} title={m.title} onClick={() => setMode(m.id)}
-            className={`h-7 px-3 text-xs font-bold tracking-wide ${mode === m.id ? colors[m.id] : 'bg-sheet hover:bg-accent-soft'}`}>
+            className={`flex h-7 items-center gap-1.5 px-3 text-xs font-bold tracking-wide ${mode === m.id ? colors[m.id] : 'bg-surface-2 hover:bg-accent-soft'}`}>
+            <Icon name={m.icon} size={14} />
             {m.label}
           </button>
         ))}
       </div>
       {mode === 'FAULT' && (
-        <Button className="border-danger text-danger" onClick={() => setMode('PROG')}>Clear fault</Button>
+        <Button variant="danger" icon="alert" onClick={() => setMode('PROG')}>Clear fault</Button>
       )}
       {mode === 'STEP' &&
         [1, 10, 100].map((n) => (
@@ -100,7 +110,7 @@ function ModeBar() {
       {mode === 'RUN' && (
         <label className="flex items-center gap-1.5 text-xs text-muted">
           Speed
-          <select className="h-7 rounded border border-line bg-sheet px-1 text-ink" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+          <select className="h-7 rounded-md border border-line bg-surface-2 px-1 text-ink" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
           </select>
         </label>
@@ -108,18 +118,18 @@ function ModeBar() {
       {mode === 'PROG' && (
         <>
           <div className="flex gap-1">
-            <Button onClick={undo} disabled={!canUndo} >Undo</Button>
-            <Button onClick={redo} disabled={!canRedo} >Redo</Button>
+            <Button icon="undo" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo" />
+            <Button icon="redo" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo" />
           </div>
           <div className="flex gap-1">
-            <Button onClick={addRung} title="Add a rung below the selected one">+ Rung</Button>
-            <Button onClick={addBranch} title="Add a parallel path around the selection">+ Branch</Button>
+            <Button icon="plus" onClick={addRung} title="Add a rung below the selected one">Rung</Button>
+            <Button icon="branch" onClick={addBranch} title="Add a parallel path around the selection">Branch</Button>
           </div>
           <div className="flex gap-1">
-            <Button onClick={() => shiftRung(-1)} disabled={!hasSelection} aria-label="Move rung up" title="Move rung up">↑</Button>
-            <Button onClick={() => shiftRung(1)} disabled={!hasSelection} aria-label="Move rung down" title="Move rung down">↓</Button>
-            <Button onClick={duplicateRung} disabled={!hasSelection} title="Duplicate the selected rung">Copy rung</Button>
-            <Button onClick={removeSelection} disabled={!hasSelection} title="Delete the selection">Delete</Button>
+            <Button onClick={() => shiftRung(-1)} disabled={!hasSelection} icon="arrow-up" aria-label="Move rung up" title="Move rung up" />
+            <Button onClick={() => shiftRung(1)} disabled={!hasSelection} icon="arrow-down" aria-label="Move rung down" title="Move rung down" />
+            <Button onClick={duplicateRung} disabled={!hasSelection} icon="copy" title="Duplicate the selected rung" aria-label="Duplicate the selected rung" />
+            <Button onClick={removeSelection} disabled={!hasSelection} icon="trash" title="Delete the selection" aria-label="Delete the selection" />
           </div>
         </>
       )}
@@ -127,22 +137,55 @@ function ModeBar() {
   );
 }
 
+/** Pointing at an instruction for this long shows its card. */
+const HOVER_MS = 350;
+
 function Palette() {
   const [group, setGroup] = useState<OpInfo['group']>('Bit');
+  const [card, setCard] = useState<{ op: Op; x: number; y: number } | null>(null);
+  const timer = useRef(0);
   const insert = useStore((s) => s.insert);
+  const explain = useStore((s) => s.explain);
+  const hide = () => {
+    clearTimeout(timer.current);
+    setCard(null);
+  };
+  const point = (e: PointerEvent, op: Op) => {
+    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCard({ op, x: left, y: bottom + 6 }), HOVER_MS);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   return (
-    <div className="shrink-0 bg-panel">
-      <Tabs tabs={GROUPS} value={group} onChange={setGroup} />
+    <div className="shrink-0 bg-surface-1">
+      <Tabs tabs={GROUPS} value={group} onChange={setGroup}
+        end={<Button variant="ghost" icon="help" onClick={() => explain(OPS_IN[group][0])} title="Open the instruction dictionary">Dictionary</Button>} />
       <div className="flex flex-wrap gap-1 border-b border-line px-3 py-1.5" aria-label="Instructions. Click to insert, or drag to a rung.">
-        {(Object.keys(OPS) as Op[]).filter((op) => OPS[op].group === group).map((op) => (
-          <button key={op} type="button" title={`${OPS[op].name}. ${OPS[op].help}`}
-            onPointerDown={(e) => startDrag(e, { op }, () => insert(op))}
+        {OPS_IN[group].map((op) => (
+          <button key={op} type="button" aria-label={`${op}: ${OPS[op].name}. ${COMMANDS[op].rule}`}
+            onPointerEnter={(e) => point(e, op)} onPointerLeave={hide}
+            onPointerDown={(e) => { hide(); startDrag(e, { op }, () => insert(op)); }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && insert(op)}
-            className="h-7 touch-none rounded border border-line bg-sheet px-2.5 font-mono text-xs font-bold text-accent hover:border-accent hover:bg-accent-soft">
+            className="h-7 touch-none rounded-md border border-line bg-surface-2 px-2.5 font-mono text-xs font-bold text-accent shadow-xs hover:border-accent hover:bg-accent-soft">
             {op}
           </button>
         ))}
       </div>
+      {card && <HoverCard {...card} />}
+    </div>
+  );
+}
+
+function HoverCard({ op, x, y }: { op: Op; x: number; y: number }) {
+  const { rule, example, mistake } = COMMANDS[op];
+  const rungs = useMemo(() => ladder(example), [example]);
+  return (
+    <div role="tooltip" className="pointer-events-none fixed z-40 w-96 rounded-lg border border-line bg-surface-elevated p-3 shadow-float" style={{ left: Math.min(x, window.innerWidth - 400), top: y }}>
+      <p className="font-bold"><span className="mr-2 font-mono">{op}</span>{OPS[op].name}</p>
+      <p className="mt-0.5">{rule}</p>
+      <div className="my-2 rounded-md bg-surface-2 p-1"><LadderPreview rungs={rungs} /></div>
+      <p className="flex gap-1.5 text-xs text-warn"><Icon name="alert" size={14} className="mt-px" />{mistake}</p>
     </div>
   );
 }
@@ -158,15 +201,15 @@ function BottomPanel({ onReveal }: { onReveal: (rung: number) => void }) {
   useEffect(() => { if (errors) setTab('verify'); }, [issues, errors]);
 
   return (
-    <section className="flex h-56 shrink-0 flex-col border-t border-line bg-panel">
+    <section className="flex h-56 shrink-0 flex-col border-t border-line bg-surface-1">
       <Tabs value={tab} onChange={setTab}
         tabs={[
-          { id: 'data', label: 'Data tables' },
-          { id: 'verify', label: issues ? `Verify (${issues.length})` : 'Verify' },
+          { id: 'data', label: 'Data tables', icon: 'list' },
+          { id: 'verify', label: issues ? `Verify (${issues.length})` : 'Verify', icon: 'check-circle' },
         ]}
         end={
           tab === 'verify' ? (
-            <Button onClick={verify}>Verify program</Button>
+            <Button icon="check-circle" onClick={verify}>Verify program</Button>
           ) : (
             <Button onClick={() => sim.plc.clearMemory()} title="Set every data file back to zero" disabled={sim.plc.running}>Clear memory</Button>
           )

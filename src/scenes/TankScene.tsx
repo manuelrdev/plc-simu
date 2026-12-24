@@ -1,6 +1,7 @@
 import type { Tank } from '../sim/tank';
 import { useStore } from '../store';
 import { Button } from '../ui/controls';
+import { AddressTag, SceneDefs } from './AddressTag';
 
 const TANK = { x: 210, y: 40, w: 220, h: 240 };
 const levelY = (percent: number) => TANK.y + TANK.h * (1 - percent / 100);
@@ -19,12 +20,14 @@ export function TankScene() {
   return (
     <>
       <svg viewBox="0 0 640 330" className="w-full rounded" style={{ background: 'var(--scene)' }} role="img" aria-label={`Tank level ${Math.round(tank.level)} percent`}>
+        <SceneDefs />
         {drain ? (
           <>
             <path d="M20 30H260V52" {...pipe(tank.valve > 0)} />
             <Valve x={120} y={30} label="CONDENSATE IN" />
             <path d="M430 262H640" {...pipe(flowing(pumps[0]) && tank.level > 0)} />
-            <Pump x={530} y={262} on={pumps[0]} failed={tank.pumpFailed} label="DRAIN PUMP" />
+            <Pump x={580} y={262} on={pumps[0]} failed={tank.pumpFailed} label="DRAIN PUMP" />
+            <AddressTag point="pump1" name="" x={500} y={284} />
           </>
         ) : (
           <>
@@ -32,25 +35,29 @@ export function TankScene() {
               <g key={i}>
                 <path d={i === 0 ? 'M0 80H250V96' : 'M0 200H176V22H282V52'} {...pipe(on)} />
                 <Pump x={80} y={80 + i * 120} on={on} failed={false} label={`PUMP #${i + 1}`} />
+                <AddressTag point={`pump${i + 1}`} name="" x={80} y={42 + i * 120} />
               </g>
             ))}
             <path d="M430 262H640" {...pipe(tank.valve > 0 && tank.level > 0)} />
             <Valve x={540} y={262} label="DRAIN" />
           </>
         )}
-        <rect x={TANK.x} y={TANK.y} width={TANK.w} height={TANK.h} fill="var(--sheet)" />
+        <rect x={TANK.x} y={TANK.y} width={TANK.w} height={TANK.h} fill="var(--surface-2)" />
         <clipPath id="tank"><rect x={TANK.x} y={TANK.y} width={TANK.w} height={TANK.h} /></clipPath>
-        <polygon points={`${points} ${TANK.x + TANK.w},${TANK.y + TANK.h} ${TANK.x},${TANK.y + TANK.h}`} fill="#3f93d8" opacity={0.75} clipPath="url(#tank)" />
+        <polygon points={`${points} ${TANK.x + TANK.w},${TANK.y + TANK.h} ${TANK.x},${TANK.y + TANK.h}`} fill="url(#water)" opacity={0.85} clipPath="url(#tank)" />
+        <rect x={TANK.x + 12} y={TANK.y} width={16} height={TANK.h - 6} fill="#fff" opacity={0.14} />
         <path d={`M${TANK.x} ${TANK.y - 8}V${TANK.y + TANK.h}H${TANK.x + TANK.w}V${TANK.y - 8}`} fill="none" stroke="var(--steel)" strokeWidth={7} />
         <text x={TANK.x + TANK.w / 2} y={TANK.y + TANK.h - 14} textAnchor="middle" fontSize={20} fontWeight={700} fill="var(--ink)">{Math.round(tank.level)}%</text>
         {Object.entries(tank.options.floats).map(([key, level]) => {
-          const wet = tank.sense(key);
+          const wet = tank.wet(key);
+          const bit = tank.sense(key);
           const y = levelY(level);
           return (
             <g key={key}>
               <line x1={TANK.x + TANK.w - 4} x2={TANK.x + TANK.w - 30} y1={y} y2={wet ? y - 6 : y + 14} stroke="#39434c" strokeWidth={3} />
               <ellipse cx={TANK.x + TANK.w - 38} cy={wet ? y - 8 : y + 18} rx={13} ry={8} fill={wet ? '#ffb52e' : '#e9edf0'} stroke="#39434c" strokeWidth={2} />
-              <text x={TANK.x + TANK.w + 12} y={y + 4} fontSize={12} fontWeight={700} fill="var(--ink)">{key.toUpperCase()} <tspan fill={wet ? 'var(--live)' : 'var(--muted)'}>{wet ? 1 : 0}</tspan></text>
+              <text x={TANK.x + TANK.w + 12} y={y + 4} fontSize={12} fontWeight={700} fill="var(--ink)">{key.toUpperCase()} <tspan fill={bit ? 'var(--live)' : 'var(--muted)'}>{bit ? 1 : 0}</tspan></text>
+              <AddressTag point={key} name="" x={TANK.x + TANK.w + 112} y={y} />
             </g>
           );
         })}

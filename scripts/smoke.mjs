@@ -1,5 +1,5 @@
 /**
- * Start a built app, write a ladder program through the real UI, run it and pass the auto-test.
+ * Start a built app and use it like a student: Home, Settings, wiring, a ladder program and its auto-test.
  * Usage: node scripts/smoke.mjs <path to executable> [extra arguments]
  */
 import { spawn } from 'node:child_process';
@@ -99,14 +99,63 @@ export async function launch(executable, args = []) {
   };
 }
 
+const TITLE = `document.querySelector('main h1')?.textContent`;
+
+/** Contrast of an element's text with its own background (WCAG 2). */
+const contrastOf = (selector, text) => `(() => {
+  const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim() === ${JSON.stringify(text)});
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const luminance = (color) => {
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const { color, backgroundColor } = getComputedStyle(element);
+  const [low, high] = [luminance(color), luminance(backgroundColor)].sort((a, b) => a - b);
+  return (high + 0.05) / (low + 0.05);
+})()`;
+
 async function smoke(executable, args) {
   const app = await launch(executable, args);
   try {
-    await app.until(`!!document.querySelector('select[aria-label="Experiment"]')`, 'the app to render').catch((error) => {
+    await app.until(`${TITLE} === 'Welcome to PLC-SIMU'`, 'the Home screen').catch((error) => {
       throw new Error(`${error.message}\n${app.errors.join('\n')}`);
     });
-    // Every lab must open without an error.
-    for (let id = 1; id <= 20; id++) {
+
+    // First start: the tour, then Settings.
+    await app.click('dialog button', 'Skip');
+    await app.click('header button[aria-label^="Settings"]');
+    await app.until(`document.querySelector('dialog[open] h2')?.textContent === 'Settings'`, 'Settings to open');
+    await app.click('dialog button', 'Dark');
+    await app.until(`document.documentElement.classList.contains('dark')`, 'the dark theme');
+    await app.click('dialog button', 'Light');
+    await app.click('dialog button[aria-label="Close"]');
+
+    // Home to Lab 1, and one real circuit on the panel.
+    await app.click('[data-lab="1"]');
+    await app.click('dialog button', 'Start wiring');
+    const circuit = [['PS.+', 'S1.3'], ['S1.4', 'GL.1'], ['GL.2', 'PS.-'], ['PS.+', 'S2.1'], ['S2.2', 'RL.1'], ['RL.2', 'PS.-']];
+    for (const [i, ends] of circuit.entries()) {
+      for (const terminal of ends) await app.click(`[aria-label^="Terminal ${terminal} "]`);
+      await app.until(`document.querySelectorAll('[data-wire]').length === ${i + 1}`, `wire ${ends.join(' to ')}`);
+    }
+    await app.click('[role=tab]', 'Auto-Test');
+    await app.click('aside button', 'Run Auto-Test');
+    await app.until(`document.body.textContent.includes('All tests passed')`, 'Lab 1 to pass');
+
+    // Every lesson, every instruction page, every lab and every sandbox must open without an error.
+    await app.click('header button', 'Home');
+    await app.click('header button', 'PLC Academy');
+    const topics = await app.evaluate(`document.querySelectorAll('nav[aria-label="Academy topics"] button').length`);
+    if (topics !== 37) throw new Error(`The Academy lists ${topics} topics instead of 37.`);
+    for (let i = 0; i < topics; i++) {
+      await app.evaluate(`document.querySelectorAll('nav[aria-label="Academy topics"] button')[${i}].click()`);
+      await app.until(`document.querySelectorAll('nav[aria-label="Academy topics"] button')[${i}].getAttribute('aria-current') === 'page' && !!document.querySelector('article h1')`, `topic ${i}`);
+    }
+    await app.click('header button', 'Home');
+    await app.click('[data-lab="4"]');
+    for (const id of [...Array(20).keys()].map((n) => n + 1).concat(101, 102, 103, 104, 105, 106)) {
       await app.openLab(id);
       await app.until(`document.querySelectorAll('main').length === 1 && document.querySelector('aside[aria-label="Lab guide"]') !== null`, `lab ${id} to open cleanly`);
     }
@@ -114,13 +163,12 @@ async function smoke(executable, args) {
     // Experiment 4, written the way a student would.
     await app.openLab(4);
     const program = [
-      [['XIC', 'I:0/0'], ['XIC', 'I:0/3'], ['OTE', 'O:0/0']],
-      [['XIC', 'O:0/0'], ['OTE', 'O:0/1']],
-      [['XIO', 'O:0/0'], ['OTE', 'O:0/2']],
+      [['XIO', 'I:0/0'], ['OTE', 'O:0/0']],
+      [['XIC', 'I:0/0'], ['OTE', 'O:0/1']],
     ];
     let placed = 0;
     for (const [i, rung] of program.entries()) {
-      if (i > 0) await app.click('main button', '+ Rung');
+      if (i > 0) await app.click('main button', 'Rung');
       for (const [op, address] of rung) {
         await app.click('main button', op);
         await app.until(`document.activeElement.closest('section')?.getAttribute('aria-label') === 'Instruction properties'`);
@@ -131,18 +179,31 @@ async function smoke(executable, args) {
       }
     }
 
+    const lamp = (n) => `!!document.querySelector('aside [aria-label="LAMP ${n} on"]')`;
     await app.click('main button', 'RUN');
-    const motor = `document.querySelector('[aria-label^="Conveyor "]').getAttribute('aria-label').startsWith('Conveyor running')`;
-    await app.until(`!(${motor}) && document.body.textContent.includes('NO FAULTS')`);
-    await app.press('aside button', 'GREEN PB');
-    await app.until(motor, 'the motor to run while green is held');
-    await app.release('aside button', 'GREEN PB');
-    await app.until(`!(${motor})`, 'the motor to stop after green is released');
+    await app.until(`${lamp(1)} && !${lamp(2)} && document.body.textContent.includes('NO FAULTS')`, 'lamp 1 to be on at rest');
+    await app.press('aside button', 'PUSHBUTTON');
+    await app.until(`!${lamp(1)} && ${lamp(2)}`, 'the lamps to swap while the button is held');
+    await app.release('aside button', 'PUSHBUTTON');
+    await app.until(`${lamp(1)} && !${lamp(2)}`, 'the lamps to swap back');
+
+    await app.click('main button', 'STEP');
+    await app.click('main button', 'Step 1 scan');
+    await app.until(`/Scan \\d/.test(document.querySelector('[aria-label="Scan cycle explainer"]').textContent)`, 'the scan explainer');
 
     await app.click('main button', 'PROGRAM');
     await app.click('[role=tab]', 'Auto-Test');
+    for (const theme of ['dark', 'light']) {
+      await app.click(`header button[aria-label="Use the ${theme} theme"]`);
+      await app.until(`document.documentElement.classList.contains('dark') === ${theme === 'dark'}`);
+      await sleep(300); // colours fade
+      const contrast = await app.evaluate(contrastOf('aside button', 'Run Auto-Test'));
+      if (contrast < 4.5) throw new Error(`Run Auto-Test has a contrast of only ${contrast.toFixed(2)} in the ${theme} theme.`);
+    }
     await app.click('aside button', 'Run Auto-Test');
-    await app.until(`document.body.textContent.includes('All tests passed')`);
+    await app.until(`document.body.textContent.includes('All tests passed')`, 'Lab 4 to pass');
+    await app.click('header button', 'Home');
+    await app.until(`document.body.textContent.includes('2 of 20 Labs Passed') && document.querySelector('[data-lab="4"]').textContent.includes('Passed Auto-Test')`, 'progress on the Home screen');
 
     if (app.errors.length) throw new Error(`Errors in the page:\n${app.errors.join('\n')}`);
     console.log('Smoke test passed.');

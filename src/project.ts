@@ -1,4 +1,5 @@
 import { newRung, OPS, type LadderNode, type Op, type Rung } from './engine/instructions';
+import { isLabId, isSandbox } from './labs';
 import { TERMINALS, type Wire } from './sim/relay';
 
 /** A student's work on one lab. */
@@ -8,15 +9,26 @@ export interface Work {
   symbols: Record<string, string>;
   wires: Wire[];
 }
-/** All labs in one file, keyed by experiment number. */
-export type Project = Record<number, Work>;
+export interface Project {
+  /** Work by experiment number. Free workspaces have their own numbers. */
+  labs: Record<number, Work>;
+  /** Experiments that have passed Auto-Test. */
+  passed: number[];
+  /** Milestones ticked off in the lab guide, by experiment number. */
+  steps: Record<number, number[]>;
+}
 
 const FORMAT = 'plcsimu';
-const VERSION = 1;
+const VERSION = 2;
 
 export const emptyWork = (): Work => ({ rungs: [newRung()], symbols: {}, wires: [] });
+export const emptyProject = (): Project => ({ labs: {}, passed: [], steps: {} });
 
-export const serialize = (labs: Project): string => JSON.stringify({ format: FORMAT, version: VERSION, labs }, null, 2);
+/** The student has put something on a rung or wired something. */
+export const isStarted = (work: Work | undefined): boolean =>
+  !!work && (work.wires.length > 0 || work.rungs.some((r) => r.nodes.length > 0));
+
+export const serialize = (project: Project): string => JSON.stringify({ format: FORMAT, version: VERSION, ...project }, null, 2);
 
 /** Read a project file. Files can come from anywhere, so every field is checked. Throws on anything unexpected. */
 export function parseProject(text: string): Project {
@@ -29,12 +41,21 @@ export function parseProject(text: string): Project {
   if (!isRecord(data) || data.format !== FORMAT || !isRecord(data.labs)) {
     throw new Error('This file is not a PLC-SIMU project.');
   }
-  if (data.version !== VERSION) throw new Error('This project was made with a newer version of PLC-SIMU.');
+  if (data.version !== 1 && data.version !== VERSION) {
+    throw new Error('This project was made with a newer version of PLC-SIMU.');
+  }
 
-  const project: Project = {};
+  const project = emptyProject();
   for (const [key, value] of Object.entries(data.labs)) {
     const id = Number(key);
-    if (Number.isInteger(id) && id >= 1 && id <= 20) project[id] = readWork(value);
+    if (isLabId(id)) project.labs[id] = readWork(value);
+  }
+  // Version 1 had no progress.
+  if (data.version === 1) return project;
+  project.passed = numbers(data.passed).filter((id) => isLabId(id) && !isSandbox(id));
+  for (const [key, value] of Object.entries(record(data.steps))) {
+    const id = Number(key);
+    if (isLabId(id)) project.steps[id] = numbers(value);
   }
   return project;
 }
@@ -47,6 +68,9 @@ const broken = (): never => {
 };
 const text = (value: unknown): string => (typeof value === 'string' ? value : broken());
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : broken());
+const numbers = (value: unknown): number[] => [
+  ...new Set(list(value).map((n) => (Number.isInteger(n) ? (n as number) : broken()))),
+];
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : broken());
 
 function readWork(value: unknown): Work {

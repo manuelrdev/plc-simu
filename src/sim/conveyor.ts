@@ -12,7 +12,6 @@ export interface Block {
 }
 
 export const BELT = { end: 100, speed: 15, block: 8, pe1: 14, pe2: 68, dropX: 5, entryX: 13 } as const;
-export const MAGAZINE_SIZE = 5;
 
 const COLORS = ['#d9a066', '#5b8dd6', '#c8553d', '#6aa84f', '#e0b13a'];
 /** Seconds a solenoid must be on before a block clears it. */
@@ -32,12 +31,13 @@ export class Conveyor implements Process {
   private topTime = 0;
   private bottomTime = 0;
 
-  constructor(readonly hasDispenser: boolean) {
-    if (hasDispenser) this.refill();
+  /** `magazineSize` is how many blocks the dispenser holds. Zero means there is no dispenser. */
+  constructor(readonly magazineSize = 0) {
+    this.refill();
   }
 
   refill(): void {
-    while (this.magazine.length < MAGAZINE_SIZE) this.magazine.push(COLORS[(this.magazine.length + 1) % COLORS.length]);
+    while (this.magazine.length < this.magazineSize) this.magazine.push(COLORS[(this.magazine.length + 1) % COLORS.length]);
   }
 
   clear(): void {
@@ -60,7 +60,7 @@ export class Conveyor implements Process {
   }
 
   step(dt: number, act: Actuators): void {
-    if (this.hasDispenser) this.dispense(dt, act);
+    if (this.magazineSize) this.dispense(dt, act);
     if (act.motor) this.travel += BELT.speed * dt;
 
     for (const b of this.blocks) {

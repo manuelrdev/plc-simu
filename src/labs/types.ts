@@ -1,5 +1,7 @@
-import type { Bench, RelayBench } from './bench';
+import type { Topic } from '../academy/topics';
 import type { Process } from '../sim/process';
+import type { Wire } from '../sim/relay';
+import type { Bench, RelayBench } from './bench';
 
 export interface IoPoint {
   address: string;
@@ -22,12 +24,25 @@ export interface Device {
 }
 
 export type RigKind =
-  | 'conveyor' | 'tank' | 'gameshow' | 'pumps' | 'stopwatch' | 'strobe' | 'highway' | 'traffic';
+  | 'trainer' | 'conveyor' | 'tank' | 'gameshow' | 'pumps' | 'stopwatch' | 'strobe' | 'highway' | 'traffic';
 
 interface LabTest<B> {
   name: string;
+  /** What to read again when this test fails. */
+  see: Topic;
   /** Throws a TestFailure with feedback when the student's work does not behave. */
   run(bench: B): void;
+}
+
+/** One milestone on the way to a finished lab. */
+export interface Step {
+  title: string;
+  body: string;
+  /** The logic in plain words, such as "IF ... AND ... THEN ...". */
+  logic?: string;
+  /** A question to think about before building, and its explanation. */
+  ask: string;
+  answer: string;
 }
 
 interface Guide {
@@ -36,9 +51,12 @@ interface Guide {
   objective: string;
   /** What the finished machine must do, as a checklist. */
   requirements: string[];
+  /** Commands and ideas used here for the first time. */
+  teaches: Topic[];
   concepts: { title: string; body: string }[];
-  /** Three hints, from a nudge to nearly the whole answer. */
-  hints: [string, string, string];
+  steps: Step[];
+  /** Three hints: strategy, structure, then instructions and addresses. */
+  hints: [string, string, string] | [];
 }
 
 export interface PlcLab extends Guide {
@@ -47,17 +65,19 @@ export interface PlcLab extends Guide {
   devices: Device[];
   inputs: IoPoint[];
   outputs: IoPoint[];
-  /** Data words worth knowing about, shown in the I/O table. */
+  /** Data words worth knowing about, shown in the I/O map. */
   data?: { address: string; symbol: string }[];
   createProcess?: () => Process;
   tests: LabTest<Bench>[];
+  /** The fourth hint: every rung of a working program, as text, and why it is there. */
+  walkthrough: { rung: string; why: string }[];
 }
 
 export interface RelayLab extends Guide {
   kind: 'relay';
-  /** Connections to make, in words. */
-  wiring: string[];
   tests: LabTest<RelayBench>[];
+  /** The fourth hint: every circuit of a working panel and why it is there. */
+  walkthrough: { wires: Wire[]; why: string }[];
 }
 
 export type Lab = PlcLab | RelayLab;

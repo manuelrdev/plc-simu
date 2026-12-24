@@ -3,61 +3,92 @@
 /* The theme is a setting in the app, not the system preference. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Every text and background pair used in the app is checked by tests/contrast.test.ts. */
 :root {
   color-scheme: light;
-  --bg: #e4e8eb;
-  --panel: #f7f9fa;
-  --sheet: #ffffff;
-  --ink: #16212b;
-  --muted: #566573;
-  --line: #c3ccd3;
-  --accent: #1a5a9c;
-  --accent-soft: #dbe8f5;
-  --live: #0f9d49;
-  --live-soft: #c9f0d6;
-  --danger: #bd2c22;
-  --danger-soft: #fae0dd;
-  --warn: #8a5a00;
-  --wire: #3b5b7a;
-  --steel: #a9b4bd;
-  --scene: #eef2f4;
+  /* Surfaces, from the back of the window to the front */
+  --bg: #e6ebf1;
+  --surface-1: #f5f7fa;
+  --surface-2: #ffffff;
+  --surface-elevated: #ffffff;
+  --ink: #101d30;
+  --muted: #4b5b70;
+  --line: #cbd4df;
+  /* Cobalt: selection, links and the main action */
+  --accent: #1d4ed8;
+  --accent-soft: #dfe9fd;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  /* Status */
+  --live: #047857;
+  --live-soft: #d2f4e3;
+  --danger: #b91c1c;
+  --danger-soft: #fde5e5;
+  --warn: #8a4b08;
+  --warn-soft: #fdeecb;
+  --gold: #7f5300;
+  --gold-soft: #fbeebf;
+  --on-status: #ffffff;
+  /* Drawings */
+  --wire: #35506f;
+  --steel: #a4b0be;
+  --scene: #eaf0f6;
+  --shadow-color: 30 50 80;
 }
 .dark {
   color-scheme: dark;
-  --bg: #0f1418;
-  --panel: #171e24;
-  --sheet: #12181d;
-  --ink: #e2e9ee;
-  --muted: #93a3b0;
-  --line: #303b45;
-  --accent: #6fb0f2;
-  --accent-soft: #1d3247;
-  --live: #38d574;
-  --live-soft: #163d26;
-  --danger: #ff7a6e;
-  --danger-soft: #43201d;
-  --warn: #e9b44c;
-  --wire: #7f9bb5;
-  --steel: #55636f;
-  --scene: #1b242b;
+  --bg: #0a101c;
+  --surface-1: #111a2a;
+  --surface-2: #0d1524;
+  --surface-elevated: #17233a;
+  --ink: #e5ecf6;
+  --muted: #9badc4;
+  --line: #29374f;
+  --accent: #82b1ff;
+  --accent-soft: #1a2f55;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --live: #34d399;
+  --live-soft: #0d3b2e;
+  --danger: #ff8d85;
+  --danger-soft: #451b22;
+  --warn: #f6bf52;
+  --warn-soft: #3b2c0c;
+  --gold: #f2cb70;
+  --gold-soft: #392e10;
+  --on-status: #071019;
+  --wire: #7c98bb;
+  --steel: #53637a;
+  --scene: #152033;
+  --shadow-color: 0 0 0;
 }
 
 @theme inline {
   --color-bg: var(--bg);
-  --color-panel: var(--panel);
-  --color-sheet: var(--sheet);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-elevated: var(--surface-elevated);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-live: var(--live);
   --color-live-soft: var(--live-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warn: var(--warn);
-  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace;
+  --color-warn-soft: var(--warn-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-on-status: var(--on-status);
+  --color-steel: var(--steel);
+  --shadow-card: 0 1px 2px rgb(var(--shadow-color) / 0.08), 0 4px 14px rgb(var(--shadow-color) / 0.08);
+  --shadow-float: 0 12px 40px rgb(var(--shadow-color) / 0.35);
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Mono', ui-monospace, Consolas, 'DejaVu Sans Mono', monospace;
 }
 
 @layer base {
@@ -78,9 +109,18 @@
   summary {
     cursor: pointer;
   }
+  /* Numbers that change must not make the text around them jump. */
+  .font-mono,
+  input,
+  table {
+    font-variant-numeric: tabular-nums;
+  }
   :focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(7 14 26 / 0.55);
   }
 }
 
@@ -94,8 +134,30 @@
     transform: rotate(360deg);
   }
 }
+/* Dashes that travel along a wire with the current. */
+.current {
+  animation: current 0.9s linear infinite;
+}
+@keyframes current {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+.celebrate {
+  animation: celebrate 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes celebrate {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation-duration: 4s;
+  }
+  .current,
+  .celebrate {
+    animation: none;
   }
 }

@@ -3,6 +3,7 @@ import { parseAddress } from '../engine/address';
 import { ROAD, SENSOR_GAP, type Highway, type Vehicle, type VehicleKind } from '../sim/highway';
 import { useStore } from '../store';
 import { Button } from '../ui/controls';
+import { AddressTag } from './AddressTag';
 
 const PX = 640 / (ROAD.to - ROAD.from);
 const at = (feet: number) => (feet - ROAD.from) * PX;
@@ -25,7 +26,8 @@ export function HighwayScene() {
           return (
             <g key={key}>
               <rect x={at(feet) - 4} y={126} width={8} height={48} fill={on ? '#ffb52e' : '#16191c'} />
-              <text x={at(feet)} y={200} textAnchor="middle" fontSize={12} fontWeight={700} fill={on ? '#ffe29a' : '#fff'}>{label}</text>
+              <text x={at(feet)} y={200} textAnchor="middle" fontSize={12} fontWeight={700} fill={on ? '#ffe29a' : '#fff'} stroke="#2f4526" strokeWidth={3} paintOrder="stroke">{label}</text>
+              <AddressTag point={key} name={key.toUpperCase()} x={at(feet)} y={94} />
             </g>
           );
         })}

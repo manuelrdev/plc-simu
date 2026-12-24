@@ -4,10 +4,12 @@ import { OPS, type Instr } from '../engine/instructions';
 import { labById } from '../labs';
 import type { PlcLab } from '../labs/types';
 import { symbolFor, useStore } from '../store';
+import { COMMANDS } from '../academy/commands';
+import { Button } from '../ui/controls';
 import { setArgs } from './edit';
 import { suggest } from './suggest';
 
-const FIELD = 'h-7 w-full rounded border border-line bg-sheet px-2 font-mono text-xs select-text';
+const FIELD = 'h-7 w-full rounded border border-line bg-surface-2 px-2 font-mono text-xs select-text';
 
 /** Operand editor for the selected instruction. Mount it with the node id as key. */
 export function Inspector({ node }: { node: Instr }) {
@@ -15,6 +17,7 @@ export function Inspector({ node }: { node: Instr }) {
   const labId = useStore((s) => s.labId);
   const work = useStore((s) => s.work);
   const change = useStore((s) => s.change);
+  const explain = useStore((s) => s.explain);
   const [draft, setDraft] = useState(node.args);
   const [field, setField] = useState(0);
   const lab = labById(labId) as PlcLab;
@@ -30,17 +33,18 @@ export function Inspector({ node }: { node: Instr }) {
   const nameable = parseAddress(address) && parseAddress(address)?.kind !== 'const';
 
   return (
-    <section aria-label="Instruction properties" className="shrink-0 border-t border-line bg-panel px-3 py-2">
-      <div className="mb-1.5 flex items-baseline gap-2">
+    <section aria-label="Instruction properties" className="shrink-0 border-t border-line bg-surface-1 px-3 py-2">
+      <div className="mb-1.5 flex items-center gap-2">
         <strong className="font-mono text-sm">{node.op}</strong>
         <span className="font-medium">{info.name}</span>
-        <span className="truncate text-xs text-muted">{info.help}</span>
+        <span className="min-w-0 truncate text-xs text-muted" title={COMMANDS[node.op].rule}>{COMMANDS[node.op].rule}</span>
+        <Button className="ml-auto" variant="ghost" icon="help" aria-label={`Explain ${node.op}`} title={`Explain ${node.op}`} onClick={() => explain(node.op)} />
       </div>
       <div className="flex flex-wrap items-start gap-2">
         {info.params.map((param, i) => {
           const error = draft[i] ? operandError(draft[i], param.type) : null;
           return (
-            <label key={param.label} className="w-32 text-xs text-muted">
+            <label key={param.label} title={COMMANDS[node.op].operands[i]} className="w-32 text-xs text-muted">
               {param.label}
               {param.type === 'base' ? (
                 <select className={FIELD} value={draft[i]} onFocus={() => setField(i)} onChange={(e) => commit(put(i, e.target.value))}>
@@ -93,7 +97,7 @@ export function Inspector({ node }: { node: Instr }) {
             // Keep focus in the field, so its blur does not commit the old text first.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => commit(put(field, option))}
-            className={`rounded border px-1.5 py-0.5 text-[11px] hover:border-accent ${draft[field] === option ? 'border-accent bg-accent-soft' : 'border-line bg-sheet'}`}
+            className={`rounded border px-1.5 py-0.5 text-[11px] hover:border-accent ${draft[field] === option ? 'border-accent bg-accent-soft' : 'border-line bg-surface-2'}`}
           >
             <span className="font-mono">{option}</span>
             <span className="ml-1 text-muted">{symbolFor(option, labId, work.symbols)}</span>

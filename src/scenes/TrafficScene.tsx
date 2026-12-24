@@ -1,6 +1,7 @@
 import { LANES, STOP, type Approach, type Car, type Intersection, type Lamp, type Lane } from '../sim/traffic';
 import { useStore } from '../store';
 import { Button } from '../ui/controls';
+import { AddressTag } from './AddressTag';
 
 const C = 280; // centre of the 560 px square view
 const HALF = 70; // half the width of each road
@@ -52,6 +53,7 @@ export function TrafficScene() {
                     role="button" tabIndex={0} aria-pressed={road.forced.has(l.id)} aria-label={`Loop ${l.label}`} style={{ cursor: 'pointer' }} onClick={toggle} onKeyDown={(e) => e.key === 'Enter' && toggle()}>
                     <title>{`Loop ${l.label}. Click to hold it on.`}</title>
                   </rect>
+                  <AddressTag point={l.id} name="" x={x} y={C + STOP_AT + (from === 'E' || from === 'W' ? 74 : 58 + (l.left ? 0 : 20))} turn={-ROTATION[from]} />
                   <SignalHead x={C + HALF + (l.left ? 22 : 52)} y={C + STOP_AT + 4} arrow={l.left} lit={(lamp) => !!sim.actuators[l.phase + lamp]} />
                 </g>
               );
