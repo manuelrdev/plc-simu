@@ -30,18 +30,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            smoke: |
-              node scripts/smoke.mjs release/mac-arm64/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
-              node scripts/smoke.mjs release/mac/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
-          - os: windows-latest
+          - name: macOS Apple silicon
+            os: macos-latest
+            target: --mac dmg --arm64
+            smoke: node scripts/smoke.mjs release/mac-arm64/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
+          - name: macOS Intel
+            os: macos-15-intel
+            target: --mac dmg --x64
+            smoke: node scripts/smoke.mjs release/mac/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
+          - name: Windows
+            os: windows-latest
+            target: --win
             smoke: node scripts/smoke.mjs release/win-unpacked/PLC-SIMU.exe
-          - os: ubuntu-latest
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux
             smoke: |
               sudo apt-get install -y ./release/PLC-SIMU-linux-*.deb
               xvfb-run -a node scripts/smoke.mjs /opt/PLC-SIMU/plc-simu --no-sandbox
               chmod +x release/*.AppImage
               xvfb-run -a node scripts/smoke.mjs release/PLC-SIMU-linux-x86_64.AppImage --appimage-extract-and-run --no-sandbox
+    name: Package for ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -50,12 +59,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run dist
+      - run: npm run dist -- ${{ matrix.target }}
       - name: Smoke test the packaged app
         run: ${{ matrix.smoke }}
       - uses: actions/upload-artifact@v7
         with:
-          name: installers-${{ matrix.os }}
+          name: installers ${{ matrix.name }}
           path: |
             release/*.dmg
             release/*.exe

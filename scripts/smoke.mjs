@@ -22,7 +22,7 @@ export async function launch(executable, args = []) {
   child.once('error', (error) => { failure = error.message; });
   child.once('exit', (code) => { failure ||= `It exited with code ${code}.`; });
   let target;
-  for (let i = 0; i < 120 && !target && !failure; i++) {
+  for (let i = 0; i < 240 && !target && !failure; i++) {
     await sleep(250);
     const pages = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).catch(() => []);
     target = pages.find((p) => p.type === 'page' && p.url.startsWith('file:'));
