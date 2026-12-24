@@ -135,7 +135,12 @@ function Updates() {
           Check for Updates / Pull Latest from GitHub
         </Button>
       </Row>
-      {phase === 'current' && <p className="text-xs text-muted">{git ? 'Commit' : 'Version'} {check?.latest} is the newest one.</p>}
+      {/* Always one line, so the answer to a check at start-up does not move the buttons below */}
+      {!found && !error && (
+        <p className="text-xs text-muted">
+          {phase === 'current' ? `${git ? 'Commit' : 'Version'} ${check?.latest} is the newest one.` : phase === 'checking' ? 'Asking GitHub…' : 'New versions come from GitHub.'}
+        </p>
+      )}
       {error && <p role="alert" className="mt-1 rounded-md bg-danger-soft px-3 py-2 text-xs text-danger select-text">{error}</p>}
 
       {found?.mode === 'release' && (
