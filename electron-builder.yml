@@ -1,0 +1,39 @@
+appId: io.github.manuelrdev.plcsimu
+productName: PLC-SIMU
+copyright: Copyright © 2026 manuelrdev
+directories:
+  output: release
+files:
+  - dist
+  - dist-electron
+electronLanguages:
+  - en
+  - en-US
+# No version in file names, so the README can link to "latest" forever.
+artifactName: PLC-SIMU-${os}-${arch}.${ext}
+
+mac:
+  category: public.app-category.education
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  # Ad-hoc signature: Apple silicon refuses to run unsigned code. There is no paid certificate behind it.
+  identity: '-'
+  hardenedRuntime: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  category: Education
+  executableName: plc-simu
+  synopsis: Ladder logic trainer with interactive lab rigs
+  maintainer: manuelrdev <147846939+manuelrdev@users.noreply.github.com>
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]

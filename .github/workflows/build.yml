@@ -1,0 +1,79 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  package:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            smoke: |
+              node scripts/smoke.mjs release/mac-arm64/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
+              node scripts/smoke.mjs release/mac/PLC-SIMU.app/Contents/MacOS/PLC-SIMU
+          - os: windows-latest
+            smoke: node scripts/smoke.mjs release/win-unpacked/PLC-SIMU.exe
+          - os: ubuntu-latest
+            smoke: |
+              sudo apt-get install -y ./release/PLC-SIMU-linux-*.deb
+              xvfb-run -a node scripts/smoke.mjs /opt/PLC-SIMU/plc-simu --no-sandbox
+              chmod +x release/*.AppImage
+              xvfb-run -a node scripts/smoke.mjs release/PLC-SIMU-linux-x86_64.AppImage --appimage-extract-and-run --no-sandbox
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - name: Smoke test the packaged app
+        run: ${{ matrix.smoke }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            release/*.dmg
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --title "PLC-SIMU ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
