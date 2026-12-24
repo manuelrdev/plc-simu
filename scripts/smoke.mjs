@@ -205,6 +205,20 @@ async function smoke(executable, args) {
     await app.click('header button', 'Home');
     await app.until(`document.body.textContent.includes('2 of 20 Labs Passed') && document.querySelector('[data-lab="4"]').textContent.includes('Passed Auto-Test')`, 'progress on the Home screen');
 
+    // Starting over removes wires, programs, passed marks and old test results, also from the lab that is open.
+    await app.click('[data-lab="1"]');
+    await app.click('[role=tab]', 'Auto-Test');
+    await app.until(`document.querySelectorAll('[data-wire]').length === ${circuit.length}`, 'the wires of lab 1');
+    await app.evaluate(`window.confirm = () => true`);
+    await app.click('header button[aria-label^="Settings"]');
+    await app.click('dialog button', 'Reset Lab Progress');
+    await app.click('dialog button[aria-label="Close"]');
+    await app.until(`document.querySelectorAll('[data-wire]').length === 0`, 'the wires to be removed');
+    await app.openLab(4);
+    await app.until(`document.querySelectorAll('[data-node]').length === 0`, 'the program to be removed');
+    await app.click('header button', 'Home');
+    await app.until(`document.body.textContent.includes('0 of 20 Labs Passed') && ![...document.querySelectorAll('[data-lab]')].some((c) => /Passed|In Progress/.test(c.textContent))`, 'all labs to be not started');
+
     if (app.errors.length) throw new Error(`Errors in the page:\n${app.errors.join('\n')}`);
     console.log('Smoke test passed.');
   } finally {

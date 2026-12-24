@@ -46,6 +46,8 @@ interface State {
   project: Project;
   /** The project as it was last written to or read from a file. */
   savedProject: Project | null;
+  /** Counts resets, so the lab guide forgets its open hints and test results. */
+  resets: number;
   file: ProjectRef | null;
   past: Work[];
   future: Work[];
@@ -101,7 +103,8 @@ interface State {
   notify(text: string, error?: boolean): void;
   toggleStep(step: number): void;
   markPassed(): void;
-  resetProgress(): void;
+  /** Start all 20 experiments over. The sandboxes keep their work. */
+  resetLabs(): void;
   /** Replace the project. Throws when the text is not a project. */
   loadProject(text: string, file: ProjectRef | null): void;
   markSaved(project: Project, file: ProjectRef): void;
@@ -223,6 +226,7 @@ export const useStore = create<State>()((set, get) => {
     settings: initialSettings,
     project: initialProject,
     savedProject: initialFile.dirty ? null : initialProject,
+    resets: 0,
     file: initialFile.file,
     ...openWork(labById(restore(STORAGE.lab, Number, 1)).id, initialProject),
     drag: null,
@@ -372,7 +376,20 @@ export const useStore = create<State>()((set, get) => {
     markPassed: () =>
       set(({ project, labId }) =>
         project.passed.includes(labId) || isSandbox(labId) ? {} : { project: { ...project, passed: [...project.passed, labId] } }),
-    resetProgress: () => set((s) => ({ project: { ...s.project, passed: [], steps: {} } })),
+    resetLabs: () =>
+      set((s) => {
+        const sandboxes = Object.entries(s.project.labs).filter(([id]) => isSandbox(Number(id)));
+        const project: Project = { ...emptyProject(), labs: Object.fromEntries(sandboxes) };
+        const working = s.view === 'lab' || s.view === 'sandbox';
+        return {
+          project,
+          // Let go of the file, so the next Save cannot overwrite the old work by accident.
+          savedProject: null,
+          file: null,
+          resets: s.resets + 1,
+          ...(working && isSandbox(s.labId) ? {} : openWork(working ? s.labId : LABS[0].id, project)),
+        };
+      }),
     loadProject: (text, file) => {
       const project = parseProject(text);
       set((s) => ({ project, savedProject: file && project, file, ...openWork(s.labId, project) }));

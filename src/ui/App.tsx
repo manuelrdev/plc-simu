@@ -50,6 +50,7 @@ export function App() {
 
 function Workspace() {
   const lab = labById(useStore((s) => s.labId));
+  const resets = useStore((s) => s.resets);
   const guideOpen = useStore((s) => s.guideOpen);
   return (
     <div className="flex min-h-0 flex-1">
@@ -61,7 +62,7 @@ function Workspace() {
           <MachinePane key={`machine-${lab.id}`} lab={lab} />
         </>
       )}
-      {guideOpen && <Guide key={`guide-${lab.id}`} lab={lab} />}
+      {guideOpen && <Guide key={`guide-${lab.id}-${resets}`} lab={lab} />}
     </div>
   );
 }

@@ -10,12 +10,12 @@ import { Icon } from './icons';
 
 export function SettingsModal() {
   const settings = useStore((s) => s.settings);
-  const { configure, setSettingsOpen, setTourOpen, resetProgress, notify } = useStore.getState();
+  const { configure, setSettingsOpen, setTourOpen, resetLabs, notify } = useStore.getState();
   const projectsDir = useUpdates((s) => s.info?.projectsDir);
   const reset = () => {
-    if (!window.confirm('Clear all passed marks and ticked steps? Your programs and wiring stay.')) return;
-    resetProgress();
-    notify('Lab progress was reset.');
+    if (!window.confirm('Start all 20 labs over? This removes every wire, every program, all passed marks and all ticked steps, and it cannot be undone. Sandboxes and files you have saved are kept.')) return;
+    resetLabs();
+    notify('All 20 labs were reset.');
   };
 
   return (
@@ -59,7 +59,7 @@ export function SettingsModal() {
             <Button icon="download" onClick={() => void exportBackup()}>Export All Labs Backup (.plcsimu)</Button>
             <Button icon="upload" onClick={() => void importBackup()}>Import Backup</Button>
           </Row>
-          <Row label="Progress" note="Your programs and wiring are not touched">
+          <Row label="Progress" note="Removes all wires, programs and passed marks from the 20 labs">
             <Button variant="danger" icon="trash" onClick={reset}>Reset Lab Progress</Button>
           </Row>
         </Section>
