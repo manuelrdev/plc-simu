@@ -3,8 +3,9 @@ import { labById } from '../labs';
 import { openProject, saveProject } from '../files';
 import { LadderPane } from '../ladder/LadderPane';
 import { RelayTrainer } from '../scenes/RelayTrainer';
-import { useStore } from '../store';
+import { isWorkspace, useStore } from '../store';
 import { AcademyDrawer, AcademyPage } from './Academy';
+import { ExamView } from './ExamView';
 import { Guide } from './Guide';
 import { HomeScreen } from './HomeScreen';
 import { MachinePane } from './MachinePane';
@@ -39,7 +40,8 @@ export function App() {
       <TopBar dark={dark} />
       {view === 'home' && <HomeScreen />}
       {view === 'academy' && <AcademyPage />}
-      {(view === 'lab' || view === 'sandbox') && <Workspace />}
+      {isWorkspace(view) && <Workspace />}
+      {view === 'exam' && <ExamView />}
       {helpOpen && <AcademyDrawer />}
       {settingsOpen && <SettingsModal />}
       {tourOpen && <OnboardingTour />}
@@ -80,7 +82,7 @@ function onKey(e: KeyboardEvent): void {
   }
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   const { view, undo, redo, select, removeSelection } = useStore.getState();
-  if (view !== 'lab' && view !== 'sandbox') return;
+  if (!isWorkspace(view)) return;
   if (command && key === 'z') (e.shiftKey ? redo : undo)();
   else if (command && key === 'y') redo();
   else if (key === 'escape') select(null);

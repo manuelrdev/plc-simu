@@ -1,3 +1,5 @@
+import { FINAL_EXAM, questionById } from './exams';
+import type { ExamRecord } from './exams/engine';
 import { newRung, OPS, type LadderNode, type Op, type Rung } from './engine/instructions';
 import { isLabId, isSandbox } from './labs';
 import { TERMINALS, type Wire } from './sim/relay';
@@ -16,13 +18,15 @@ export interface Project {
   passed: number[];
   /** Milestones ticked off in the lab guide, by experiment number. */
   steps: Record<number, number[]>;
+  /** Exam results. 1 to 5 are the unit exams, 6 is the final. */
+  exams: Record<number, ExamRecord>;
 }
 
 const FORMAT = 'plcsimu';
 const VERSION = 2;
 
 export const emptyWork = (): Work => ({ rungs: [newRung()], symbols: {}, wires: [] });
-export const emptyProject = (): Project => ({ labs: {}, passed: [], steps: {} });
+export const emptyProject = (): Project => ({ labs: {}, passed: [], steps: {}, exams: {} });
 
 /** The student has put something on a rung or wired something. */
 export const isStarted = (work: Work | undefined): boolean =>
@@ -57,6 +61,11 @@ export function parseProject(text: string): Project {
     const id = Number(key);
     if (isLabId(id)) project.steps[id] = numbers(value);
   }
+  // Version 2.0 had no exams.
+  for (const [key, value] of Object.entries(record(data.exams ?? {}))) {
+    const id = Number(key);
+    if (Number.isInteger(id) && id >= 1 && id <= FINAL_EXAM) project.exams[id] = readExam(value);
+  }
   return project;
 }
 
@@ -72,6 +81,17 @@ const numbers = (value: unknown): number[] => [
   ...new Set(list(value).map((n) => (Number.isInteger(n) ? (n as number) : broken()))),
 ];
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : broken());
+
+function readExam(value: unknown): ExamRecord {
+  const { attempts, best, last, missed } = record(value);
+  const count = (n: unknown, max: number): number => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max ? (n as number) : broken());
+  return {
+    attempts: count(attempts, Number.MAX_SAFE_INTEGER),
+    best: count(best, 100),
+    last: count(last, 100),
+    missed: [...new Set(list(missed).map(text))].filter((id) => questionById(id)),
+  };
+}
 
 function readWork(value: unknown): Work {
   const work = record(value);

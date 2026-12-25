@@ -33,15 +33,24 @@ describe('project files', () => {
   const work = { rungs: ladder('XIC I:0/3 OTE O:0/0 // Run'), symbols: { 'B3:0/1': 'READY' }, wires: [['PS.+', 'S1.3']] as Wire[] };
 
   it('keeps work and progress', () => {
-    const project = { labs: { 5: work, 101: emptyWork() }, passed: [4, 5], steps: { 5: [0, 2] } };
+    const project = { labs: { 5: work, 101: emptyWork() }, passed: [4, 5], steps: { 5: [0, 2] }, exams: { 1: { attempts: 2, best: 84, last: 80, missed: ['u1-03'] } } };
     expect(parseProject(serialize(project))).toEqual(project);
   });
   it('opens files from version 1, which had no progress', () => {
     const old = JSON.stringify({ format: 'plcsimu', version: 1, labs: { 5: work } });
     expect(parseProject(old)).toEqual({ ...emptyProject(), labs: { 5: work } });
   });
+  it('opens files from version 2.0, which had no exams', () => {
+    const old = JSON.stringify({ format: 'plcsimu', version: 2, labs: { 5: work }, passed: [5], steps: {} });
+    expect(parseProject(old)).toEqual({ ...emptyProject(), labs: { 5: work }, passed: [5] });
+  });
+  it('drops questions that no longer exist', () => {
+    const file = serialize({ ...emptyProject(), exams: { 1: { attempts: 0, best: 0, last: 0, missed: ['u1-01', 'u9-99'] } } });
+    expect(parseProject(file).exams[1].missed).toEqual(['u1-01']);
+  });
   it.each([
     ['text', 'hello'],
+    ['a damaged exam result', '{"format":"plcsimu","version":2,"labs":{},"passed":[],"steps":{},"exams":{"1":{"attempts":1,"best":500,"last":0,"missed":[]}}}'],
     ['another format', '{"format":"x","version":2,"labs":{}}'],
     ['a newer version', '{"format":"plcsimu","version":3,"labs":{}}'],
     ['damaged progress', '{"format":"plcsimu","version":2,"labs":{},"passed":["a"],"steps":{}}'],

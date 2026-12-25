@@ -1,5 +1,5 @@
 /**
- * Start a built app and use it like a student: Home, Settings, wiring, a ladder program and its auto-test.
+ * Start a built app and use it like a student: Home, Settings, wiring, a ladder program and its auto-test, and an exam.
  * Usage: node scripts/smoke.mjs <path to executable> [extra arguments]
  */
 import { spawn } from 'node:child_process';
@@ -148,7 +148,7 @@ async function smoke(executable, args) {
     await app.click('header button', 'Home');
     await app.click('header button', 'PLC Academy');
     const topics = await app.evaluate(`document.querySelectorAll('nav[aria-label="Academy topics"] button').length`);
-    if (topics !== 37) throw new Error(`The Academy lists ${topics} topics instead of 37.`);
+    if (topics !== 40) throw new Error(`The Academy lists ${topics} topics instead of 40.`);
     for (let i = 0; i < topics; i++) {
       await app.evaluate(`document.querySelectorAll('nav[aria-label="Academy topics"] button')[${i}].click()`);
       await app.until(`document.querySelectorAll('nav[aria-label="Academy topics"] button')[${i}].getAttribute('aria-current') === 'page' && !!document.querySelector('article h1')`, `topic ${i}`);
@@ -205,11 +205,38 @@ async function smoke(executable, args) {
     await app.click('header button', 'Home');
     await app.until(`document.body.textContent.includes('2 of 20 Labs Passed') && document.querySelector('[data-lab="4"]').textContent.includes('Passed Auto-Test')`, 'progress on the Home screen');
 
+    // Unit 1 exam: study mode explains an answer, and the Academy opens beside it without losing the exam.
+    await app.click('[data-exam="1"]');
+    await app.click('main button', 'Start Study Mode');
+    await app.click('main button[data-option="b"]');
+    await app.until(`document.querySelector('main').textContent.includes('Step by step')`, 'the explanation in study mode');
+    await app.click('main button', 'Review in PLC Academy');
+    await app.until(`!!document.querySelector('dialog[open] article h1')`, 'the Academy drawer');
+    await app.click('dialog button[aria-label="Close"]');
+    await app.until(`document.querySelector('main').textContent.includes('1 of 25 answered')`, 'the exam to be as it was');
+    await app.evaluate(`window.confirm = () => true`);
+    await app.click('main button', 'Finish');
+    await app.until(`document.querySelector('main h1')?.textContent === 'Study Mode finished'`, 'the study results');
+
+    // Then the graded exam. Option "a" is the right one in the question bank. The first five are answered wrongly.
+    await app.click('main button', 'Back to the start of this exam');
+    await app.click('main button', 'Start Graded Exam');
+    for (let i = 0; i < 25; i++) {
+      await app.until(`document.querySelector('main').textContent.includes('Question ${i + 1} of 25')`, `question ${i + 1}`);
+      await app.click(`main button[data-option="${i < 5 ? 'b' : 'a'}"]`);
+      await app.until(`document.querySelector('main').textContent.includes('${i + 1} of 25 answered')`, `answer ${i + 1}`);
+      if (i < 24) await app.click('main button', 'Next');
+    }
+    await app.click('main button', 'Submit Exam');
+    await app.until(`${TITLE} === 'Exam passed!' && document.querySelector('main').textContent.includes('80%')`, 'the exam to pass with 80%');
+    await app.until(`document.querySelectorAll('main details').length === 5`, 'the five missed questions');
+    await app.click('header button', 'Home');
+    await app.until(`document.body.textContent.includes('1 of 5 Unit Exams Passed') && document.querySelector('[data-exam="1"]').textContent.includes('best 80%')`, 'the exam result on the Home screen');
+
     // Starting over removes wires, programs, passed marks and old test results, also from the lab that is open.
     await app.click('[data-lab="1"]');
     await app.click('[role=tab]', 'Auto-Test');
     await app.until(`document.querySelectorAll('[data-wire]').length === ${circuit.length}`, 'the wires of lab 1');
-    await app.evaluate(`window.confirm = () => true`);
     await app.click('header button[aria-label^="Settings"]');
     await app.click('dialog button', 'Reset Lab Progress');
     await app.click('dialog button[aria-label="Close"]');
@@ -218,6 +245,11 @@ async function smoke(executable, args) {
     await app.until(`document.querySelectorAll('[data-node]').length === 0`, 'the program to be removed');
     await app.click('header button', 'Home');
     await app.until(`document.body.textContent.includes('0 of 20 Labs Passed') && ![...document.querySelectorAll('[data-lab]')].some((c) => /Passed|In Progress/.test(c.textContent))`, 'all labs to be not started');
+    await app.until(`document.body.textContent.includes('1 of 5 Unit Exams Passed')`, 'the exam result to be kept');
+    await app.click('header button[aria-label^="Settings"]');
+    await app.click('dialog button', 'Reset Exam Scores');
+    await app.click('dialog button[aria-label="Close"]');
+    await app.until(`document.body.textContent.includes('0 of 5 Unit Exams Passed')`, 'the exam scores to be deleted');
 
     if (app.errors.length) throw new Error(`Errors in the page:\n${app.errors.join('\n')}`);
     console.log('Smoke test passed.');

@@ -3,7 +3,7 @@ import { isOp, topicName, type Topic } from '../academy/topics';
 import { parseAddress } from '../engine/address';
 import type { Op } from '../engine/instructions';
 import { ladder } from '../engine/mnemonic';
-import { isSandbox, LABS, MILESTONE } from '../labs';
+import { isSandbox, LABS, MILESTONE, UNITS } from '../labs';
 import { runTests, type TestResult } from '../labs/bench';
 import type { IoPoint, Lab, PlcLab } from '../labs/types';
 import { LadderPreview } from '../ladder/LadderPreview';
@@ -313,7 +313,7 @@ interface Report {
 function AutoTest({ lab, report, onReport }: { lab: Lab; report: Report | null; onReport: (report: Report | null) => void }) {
   const [busy, setBusy] = useState(false);
   const work = useStore((s) => s.work);
-  const { verify, notify, markPassed, openLab, show } = useStore.getState();
+  const { verify, notify, markPassed, openLab, openExam, show } = useStore.getState();
   const run = () => {
     if (lab.kind === 'plc' && verify().some((i) => i.level === 'error')) {
       notify('Fix the errors in the Verify tab before testing.', true);
@@ -332,6 +332,8 @@ function AutoTest({ lab, report, onReport }: { lab: Lab; report: Report | null; 
   const passed = report?.results.filter((r) => r.pass).length ?? 0;
   const all = total > 0 && passed === total;
   const next = LABS.find((l) => l.id === lab.id + 1);
+  /** Set after the last lab of a unit. */
+  const unit = UNITS.findIndex((u) => u.last === lab.id) + 1;
 
   return (
     <>
@@ -348,8 +350,11 @@ function AutoTest({ lab, report, onReport }: { lab: Lab; report: Report | null; 
             </p>
             <div className="mt-2"><ProgressBar value={passed} max={total} label="Tests passed" done={all} /></div>
           </div>
+          {all && unit > 0 && (
+            <Button className="mt-2 w-full" variant="primary" size="md" icon="trophy" onClick={() => openExam(unit)}>Take the Unit {unit} Mastery Exam</Button>
+          )}
           {all && (
-            <Button className="mt-2 w-full" variant="success" size="md" iconEnd="arrow-right" onClick={() => (next ? openLab(next.id) : show('home'))}>
+            <Button className="mt-2 w-full" variant={unit > 0 ? 'default' : 'success'} size="md" iconEnd="arrow-right" onClick={() => (next ? openLab(next.id) : show('home'))}>
               {next ? 'Next Experiment' : 'Back to the roadmap'}
             </Button>
           )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import type { LessonId } from '../../academy/topics';
 import { ladder } from '../../engine/mnemonic';
 import { Plc } from '../../engine/plc';
@@ -7,20 +7,20 @@ import { LadderPreview } from '../../ladder/LadderPreview';
 import { Badge, Button, Segmented } from '../controls';
 import { LAMP_COLORS } from '../devices';
 import { Icon } from '../icons';
-import { Indicator, Momentary, useScanning } from './LiveLadder';
+import { Waveform } from '../Waveform';
+import { HardwareDemo } from './HardwareDemo';
+import { Figure, Indicator, Momentary, useScanning } from './LiveLadder';
 
 /** Lessons with a drawing of their own. The others run a small program. */
 export const DEMOS: Partial<Record<LessonId, ComponentType>> = {
+  'ac-dc': AcDcDemo,
   circuits: CircuitDemo,
   relays: RelayDemo,
+  'plc-hardware': HardwareDemo,
   scan: ScanDemo,
   'xic-xio': TruthDemo,
   timers: TimerDemo,
 };
-
-function Figure({ children }: { children: ReactNode }) {
-  return <figure className="rounded-lg border border-line bg-surface-2 p-3">{children}</figure>;
-}
 
 const LIVE = 'var(--live)';
 const DEAD = 'var(--wire)';
@@ -44,6 +44,33 @@ function Loop({ title, closed, cut, note }: { title: string; closed: boolean; cu
       <path d="M224 74l32 32M256 74l-32 32" stroke="var(--ink)" strokeWidth={2} />
       <text x={135} y={162} textAnchor="middle" fontSize={11} fill="var(--muted)">{note}</text>
     </svg>
+  );
+}
+
+const EQUIPMENT = {
+  ac: ['Three-phase induction motors: conveyors, pumps, fans', 'Line side of a variable frequency drive', 'Control transformers', '120 VAC contactor and starter coils', '120 VAC solenoid valves', 'Loads on triac outputs', 'Factory lighting and HVAC compressors', '120 VAC outlets'],
+  dc: ['24 VDC power supplies (1606-XLP, output side)', 'PLC processor and DC I/O modules', 'Photoeyes and proximity sensors', '24 VDC control relay coils', 'LED pilot lights', 'DC and servo motors', '4–20 mA and 0–10 VDC transmitters', 'Batteries and UPS backup'],
+};
+
+function AcDcDemo() {
+  const [kind, setKind] = useState<'dc' | 'ac'>('dc');
+  const dc = kind === 'dc';
+  return (
+    <Figure>
+      <Segmented label="Supply" value={kind} onChange={setKind} options={[{ id: 'dc', label: '24 VDC' }, { id: 'ac', label: '120 VAC, 60 Hz' }]} />
+      <div className="mt-3">
+        <Waveform traces={[dc ? { name: '24 VDC', shape: 'dc' } : { name: '120 VAC', shape: 'sine' }]}
+          note={dc ? 'The voltage stays on one side of 0 V, so plus stays plus.' : 'Each full wave takes 16.7 ms. The current changes direction at every crossing of 0 V.'} />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {(['ac', 'dc'] as const).map((k) => (
+          <section key={k} className={`rounded-md border p-3 ${k === kind ? 'border-accent' : 'border-line'}`}>
+            <h4 className="font-bold">{k.toUpperCase()} equipment</h4>
+            <ul className="mt-1 space-y-1 text-xs text-muted">{EQUIPMENT[k].map((e) => <li key={e} className="flex gap-1.5"><Icon name={k === 'ac' ? 'bolt' : 'plug'} size={13} className="mt-0.5 text-accent" />{e}</li>)}</ul>
+          </section>
+        ))}
+      </div>
+    </Figure>
   );
 }
 

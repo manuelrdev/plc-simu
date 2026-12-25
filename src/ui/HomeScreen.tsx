@@ -3,6 +3,8 @@ import type { ProjectFile } from '../../electron/api';
 import { topicName } from '../academy/topics';
 import { desktop } from '../bridge';
 import { newProject, openProject, openProjectsFolder, openRecent } from '../files';
+import { EXAMS, FINAL_EXAM, QUESTIONS } from '../exams';
+import { examPassed, PASS_PERCENT } from '../exams/engine';
 import { LABS, MILESTONE, UNITS } from '../labs';
 import { SANDBOXES } from '../labs/sandbox';
 import type { Lab, RigKind } from '../labs/types';
@@ -39,15 +41,18 @@ export function HomeScreen() {
           <SandboxCard />
           <FilesCard />
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <LinkCard icon="academy" title="PLC Academy" text="Short lessons with live circuits, and a dictionary of all 25 instructions."
             onClick={() => useStore.getState().show('academy')} />
+          <LinkCard icon="exam" title="Unit Mastery Exams" text={`${QUESTIONS.length} questions in five unit exams, and a final exam.`}
+            onClick={() => useStore.getState().openExam(EXAMS.find((e) => !examPassed(project.exams[e.id]))?.id ?? FINAL_EXAM)} />
           <LinkCard icon="gear" title="Settings & GitHub updates" text="Theme, wiring style, study prompts, backups and new versions."
             onClick={() => useStore.getState().setSettingsOpen(true)} />
         </div>
         <section aria-labelledby="roadmap" className="space-y-4">
           <h2 id="roadmap" className="flex items-center gap-2 pt-1 text-lg font-bold"><Icon name="route" size={20} className="text-accent" />Guided labs 1–20</h2>
           {UNITS.map((unit, i) => <Unit key={unit.name} number={i + 1} unit={unit} project={project} />)}
+          <section aria-label="Final exam" className="rounded-xl border border-line bg-surface-1 p-4"><ExamCard id={FINAL_EXAM} project={project} /></section>
         </section>
       </div>
     </main>
@@ -62,6 +67,7 @@ function Welcome({ project }: { project: Project }) {
   const done = project.passed.length;
   const fresh = done === 0 && !LABS.some((l) => statusOf(project, l.id) !== 'new');
   const all = done === LABS.length;
+  const exams = UNITS.filter((_, i) => examPassed(project.exams[i + 1])).length;
 
   return (
     <section className="grid grid-cols-[1.4fr_1fr] items-center gap-6 rounded-xl border border-line bg-surface-elevated p-6 shadow-card">
@@ -83,6 +89,8 @@ function Welcome({ project }: { project: Project }) {
           {all ? <Badge tone="gold" icon="trophy">Course complete</Badge> : <Badge tone="accent">Unit {unit + 1}</Badge>}
         </div>
         <ProgressBar value={done} max={LABS.length} label="Labs passed" done={all} />
+        <strong className="mt-3 mb-2 block text-sm">{exams} of {UNITS.length} Unit Exams Passed</strong>
+        <ProgressBar value={exams} max={UNITS.length} label="Unit exams passed" done={exams === UNITS.length} />
         <p className="mt-2 text-xs text-muted">{all ? 'You have passed every experiment.' : `Next: Experiment ${next}, ${LABS[next - 1].title}`}</p>
       </div>
     </section>
@@ -189,7 +197,29 @@ function Unit({ number, unit, project }: { number: number; unit: (typeof UNITS)[
       <div className="grid grid-cols-3 gap-3">
         {labs.map((lab) => <LabCard key={lab.id} lab={lab} status={statusOf(project, lab.id)} />)}
       </div>
+      <div className="mt-3"><ExamCard id={number} project={project} /></div>
     </section>
+  );
+}
+
+function ExamCard({ id, project }: { id: number; project: Project }) {
+  const exam = EXAMS[id - 1];
+  const result = project.exams[id];
+  const passed = examPassed(result);
+  return (
+    <button type="button" data-exam={id} onClick={() => useStore.getState().openExam(id)}
+      className="flex w-full items-center gap-3 rounded-lg border border-line bg-surface-elevated p-3 text-left shadow-card transition-colors hover:border-accent">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gold-soft text-gold"><Icon name={id === FINAL_EXAM ? 'trophy' : 'exam'} size={20} /></span>
+      <span className="min-w-0 flex-1">
+        <strong className="block text-[13px]">{exam.title}</strong>
+        <span className="text-xs text-muted">{exam.size} questions{id === FINAL_EXAM ? ' from all five units' : ''} · pass at {PASS_PERCENT}%</span>
+      </span>
+      {result?.attempts ? (
+        <Badge tone={passed ? 'live' : 'warn'} icon={passed ? 'check-circle' : 'progress'}>{passed ? 'Passed' : 'Not passed yet'} · best {result.best}%</Badge>
+      ) : (
+        <Badge icon="circle">Not taken</Badge>
+      )}
+    </button>
   );
 }
 

@@ -10,12 +10,17 @@ import { Icon } from './icons';
 
 export function SettingsModal() {
   const settings = useStore((s) => s.settings);
-  const { configure, setSettingsOpen, setTourOpen, resetLabs, notify } = useStore.getState();
+  const { configure, setSettingsOpen, setTourOpen, resetLabs, resetExams, notify } = useStore.getState();
   const projectsDir = useUpdates((s) => s.info?.projectsDir);
   const reset = () => {
-    if (!window.confirm('Start all 20 labs over? This removes every wire, every program, all passed marks and all ticked steps, and it cannot be undone. Sandboxes and files you have saved are kept.')) return;
+    if (!window.confirm('Start all 20 labs over? This removes every wire, every program, all passed marks and all ticked steps, and it cannot be undone. Sandboxes, exam scores and files you have saved are kept.')) return;
     resetLabs();
     notify('All 20 labs were reset.');
+  };
+  const forgetExams = () => {
+    if (!window.confirm('Delete all exam scores and the list of missed questions? This cannot be undone.')) return;
+    resetExams();
+    notify('All exam scores were deleted.');
   };
 
   return (
@@ -59,8 +64,11 @@ export function SettingsModal() {
             <Button icon="download" onClick={() => void exportBackup()}>Export All Labs Backup (.plcsimu)</Button>
             <Button icon="upload" onClick={() => void importBackup()}>Import Backup</Button>
           </Row>
-          <Row label="Progress" note="Removes all wires, programs and passed marks from the 20 labs">
+          <Row label="Lab progress" note="Removes all wires, programs and passed marks from the 20 labs">
             <Button variant="danger" icon="trash" onClick={reset}>Reset Lab Progress</Button>
+          </Row>
+          <Row label="Exam scores" note="Deletes the results of all unit exams and the final">
+            <Button variant="danger" icon="trash" onClick={forgetExams}>Reset Exam Scores</Button>
           </Row>
         </Section>
       </div>
@@ -130,7 +138,7 @@ function Updates() {
     <>
       <Row label={`PLC-SIMU ${info?.version ?? ''}`}
         note={git ? `Local Git Repo · ${info.gitBranch} · ${info.gitCommit}` : 'Desktop App'}>
-        <Badge tone={PHASE[phase].tone}>{PHASE[phase].text}</Badge>
+        <Badge tone={PHASE[phase].tone}>{phase === 'ready' && !git ? 'Ready to install' : PHASE[phase].text}</Badge>
         <Button variant={found ? 'default' : 'primary'} icon="refresh" disabled={busy} onClick={() => void checkForUpdates()}>
           Check for Updates / Pull Latest from GitHub
         </Button>
@@ -147,7 +155,7 @@ function Updates() {
         <div className="mt-1 rounded-md border border-line bg-surface-1 p-3">
           <strong>{found.latest}</strong>
           <span className="ml-2 text-xs text-muted">{new Date(found.date).toLocaleDateString(undefined, { dateStyle: 'long' })}</span>
-          <p className="mt-1 max-h-40 overflow-y-auto text-xs whitespace-pre-wrap text-muted select-text">{found.notes || 'No release notes.'}</p>
+          <p className="mt-1 max-h-40 overflow-y-auto text-xs whitespace-pre-wrap text-muted select-text">{found.notes.replaceAll('**', '') || 'No release notes.'}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {found.asset && phase !== 'ready' && (
               <Button variant="primary" icon="download" disabled={busy} onClick={() => void installUpdate()}>Download & Open Installer</Button>

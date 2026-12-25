@@ -1,9 +1,12 @@
 import { create } from 'zustand';
-import type { Topic } from './academy/topics';
+import { LESSONS, type Topic } from './academy/topics';
 import { normalizeAddress } from './engine/address';
 import { newInstr, newRung, OPS, type Op, type Rung } from './engine/instructions';
 import type { PlcMode } from './engine/plc';
 import { validate, type Issue } from './engine/validate';
+import { EXAMS } from './exams';
+import { record, startSession, type ExamMode, type Session } from './exams/engine';
+import type { OptionId } from './exams/types';
 import { isSandbox, labById, LABS } from './labs';
 import type { PlcLab } from './labs/types';
 import * as edit from './ladder/edit';
@@ -23,7 +26,10 @@ export type Selection =
 export type Drag = { op: Op } | { nodeId: string; op: Op };
 
 /** Screens of the app. A free workspace is a lab without tests. */
-export type View = 'home' | 'lab' | 'sandbox' | 'academy';
+export type View = 'home' | 'lab' | 'sandbox' | 'academy' | 'exam';
+
+/** The machine is on screen. */
+export const isWorkspace = (view: View): boolean => view === 'lab' || view === 'sandbox';
 
 /** The file that Save writes to. */
 interface ProjectRef {
@@ -66,6 +72,11 @@ interface State {
   relayInputs: RelayInputs;
   relay: RelayState;
 
+  /** The exam on screen. */
+  examId: number;
+  /** The sitting in progress or just finished. It waits while other screens are open. */
+  session: Session | null;
+
   guideOpen: boolean;
   notice: { text: string; error: boolean } | null;
 
@@ -103,7 +114,19 @@ interface State {
   notify(text: string, error?: boolean): void;
   toggleStep(step: number): void;
   markPassed(): void;
-  /** Start all 20 experiments over. The sandboxes keep their work. */
+
+  openExam(id: number): void;
+  startExam(mode: ExamMode): void;
+  /** Move around in the exam, flag a question or count the time. */
+  updateSession(changes: Partial<Session>): void;
+  answer(question: string, option: OptionId): void;
+  /** Grade the sitting and add it to the record. */
+  finishExam(): void;
+  /** Close the results and go back to the start page of the exam. */
+  closeSession(): void;
+  resetExams(): void;
+
+  /** Start all 20 experiments over. The sandboxes and the exam results are kept. */
   resetLabs(): void;
   /** Replace the project. Throws when the text is not a project. */
   loadProject(text: string, file: ProjectRef | null): void;
@@ -222,7 +245,7 @@ export const useStore = create<State>()((set, get) => {
     settingsOpen: false,
     tourOpen: !initialSettings.tourSeen,
     helpOpen: false,
-    topic: 'circuits',
+    topic: LESSONS[0].id,
     settings: initialSettings,
     project: initialProject,
     savedProject: initialFile.dirty ? null : initialProject,
@@ -232,6 +255,8 @@ export const useStore = create<State>()((set, get) => {
     drag: null,
     frame: 0,
     speed: initialSettings.speed,
+    examId: EXAMS[0].id,
+    session: null,
     guideOpen: true,
     notice: null,
 
@@ -244,7 +269,7 @@ export const useStore = create<State>()((set, get) => {
       })),
     show: (view) => set({ view, helpOpen: false }),
     explain: (topic = get().topic) =>
-      set((s) => ({ topic, ...(s.view === 'lab' || s.view === 'sandbox' ? { helpOpen: true } : { view: 'academy' as const }) })),
+      set((s) => ({ topic, ...(isWorkspace(s.view) || s.view === 'exam' ? { helpOpen: true } : { view: 'academy' as const }) })),
     closeHelp: () => set({ helpOpen: false }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setTourOpen: (tourOpen) => set({ tourOpen }),
@@ -376,11 +401,31 @@ export const useStore = create<State>()((set, get) => {
     markPassed: () =>
       set(({ project, labId }) =>
         project.passed.includes(labId) || isSandbox(labId) ? {} : { project: { ...project, passed: [...project.passed, labId] } }),
+
+    openExam: (examId) => set({ view: 'exam', examId, helpOpen: false }),
+    startExam: (mode) => set((s) => ({ session: startSession(s.examId, mode, Math.random, s.project.exams[s.examId]?.missed) })),
+    updateSession: (changes) => set((s) => ({ session: s.session && { ...s.session, ...changes } })),
+    answer: (question, option) =>
+      set(({ session }) => {
+        if (!session || session.finished) return {};
+        // Outside a graded exam the explanation is shown at once, so the first answer counts.
+        if (session.mode !== 'graded' && session.answers[question]) return {};
+        return { session: { ...session, answers: { ...session.answers, [question]: option } } };
+      }),
+    finishExam: () =>
+      set(({ project, session }) => {
+        if (!session || session.finished) return {};
+        const exams = { ...project.exams, [session.exam]: record(project.exams[session.exam], session) };
+        return { project: { ...project, exams }, session: { ...session, finished: true } };
+      }),
+    closeSession: () => set({ session: null }),
+    resetExams: () => set((s) => ({ project: { ...s.project, exams: {} }, session: null })),
+
     resetLabs: () =>
       set((s) => {
         const sandboxes = Object.entries(s.project.labs).filter(([id]) => isSandbox(Number(id)));
-        const project: Project = { ...emptyProject(), labs: Object.fromEntries(sandboxes) };
-        const working = s.view === 'lab' || s.view === 'sandbox';
+        const project: Project = { ...emptyProject(), labs: Object.fromEntries(sandboxes), exams: s.project.exams };
+        const working = isWorkspace(s.view);
         return {
           project,
           // Let go of the file, so the next Save cannot overwrite the old work by accident.
@@ -392,19 +437,19 @@ export const useStore = create<State>()((set, get) => {
       }),
     loadProject: (text, file) => {
       const project = parseProject(text);
-      set((s) => ({ project, savedProject: file && project, file, ...openWork(s.labId, project) }));
+      set((s) => ({ project, savedProject: file && project, file, session: null, ...openWork(s.labId, project) }));
     },
     markSaved: (savedProject, file) => set({ savedProject, file }),
     newProject: () => {
       const project = emptyProject();
-      set({ project, savedProject: project, file: null, ...openWork(1, project) });
+      set({ project, savedProject: project, file: null, session: null, ...openWork(1, project) });
     },
   };
 });
 
 /** There is work that no file has yet. */
 export const hasUnsavedWork = ({ project, savedProject }: Pick<State, 'project' | 'savedProject'>): boolean =>
-  project !== savedProject && (Object.values(project.labs).some(isStarted) || project.passed.length > 0);
+  project !== savedProject && (Object.values(project.labs).some(isStarted) || project.passed.length > 0 || Object.keys(project.exams).length > 0);
 
 /** The experiment to go on with: the last one opened, or the first that has not passed. */
 export function nextLab({ project, labId }: Pick<State, 'project' | 'labId'>): number {
@@ -440,7 +485,7 @@ export function startLoop(): void {
     // After a pause such as a hidden window, resume from now instead of catching up.
     owed += Math.min(now - last, 100) * speed;
     last = now;
-    if (view === 'home' || view === 'academy') owed = 0;
+    if (!isWorkspace(view)) owed = 0;
     else if (sim) {
       if (sim.plc.mode === 'STEP') owed = 0;
       for (; owed >= SCAN_MS; owed -= SCAN_MS) sim.tick();

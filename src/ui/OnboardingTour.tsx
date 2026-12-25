@@ -3,12 +3,12 @@ import { useStore } from '../store';
 import { Button, Dialog } from './controls';
 import { Icon, type IconName } from './icons';
 
-const WORKFLOW = ['Read Lesson', 'Plan Rungs', 'Build in PROGRAM', 'Verify', 'Switch to RUN (or STEP)', 'Test Machine', 'Run Auto-Test'];
+const WORKFLOW = ['Read Lesson', 'Plan Rungs', 'Build in PROGRAM', 'Verify', 'Switch to RUN (or STEP)', 'Test Machine', 'Run Auto-Test', 'Take the Unit Exam'];
 
 const PAGES: { title: string; text: string; picture: ComponentType }[] = [
   {
     title: 'Three places to know',
-    text: 'Home shows the roadmap with all 20 labs. Open a lab and you are at the workbench. When your machine works, Auto-Test checks it and marks the lab as passed. Every lab is open from the start.',
+    text: 'Home shows the roadmap with all 20 labs. Open a lab and you are at the workbench. When your machine works, Auto-Test checks it and marks the lab as passed. Each unit ends with an exam. Everything is open from the start.',
     picture: () => (
       <div className="flex items-center justify-center gap-3">
         {([['route', 'Home Roadmap'], ['code', 'Lab Workbench'], ['test', 'Auto-Test']] as [IconName, string][]).map(([icon, name], i) => (

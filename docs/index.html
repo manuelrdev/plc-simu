@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLC-SIMU: EET 343 Edition</title>
+<meta name="description" content="A free desktop trainer for MicroLogix 1100 and RSLogix 500 style ladder logic and 24 VDC relay wiring. For Windows, macOS and Linux.">
+<meta property="og:title" content="PLC-SIMU: EET 343 Edition">
+<meta property="og:description" content="Learn ladder logic on machines you cannot break. Free for Windows, macOS and Linux.">
+<meta property="og:image" content="https://manuelrdev.github.io/plc-simu/home.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<script>
+  // Before the first paint, so the page does not flash in the wrong theme.
+  try {
+    const saved = localStorage.getItem('plc-simu.site-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+  } catch {}
+</script>
+<style>
+  /* The same colours as the app, see src/index.css. */
+  :root {
+    color-scheme: light;
+    --bg: #e6ebf1; --surface: #ffffff; --soft: #f5f7fa; --ink: #101d30; --muted: #4b5b70; --line: #cbd4df;
+    --accent: #1d4ed8; --accent-soft: #dfe9fd; --primary: #2563eb; --primary-hover: #1d4ed8; --live: #047857; --live-soft: #d2f4e3; --gold: #7f5300; --gold-soft: #fbeebf;
+    --shadow: 0 1px 2px rgb(30 50 80 / .08), 0 8px 24px rgb(30 50 80 / .08);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a101c; --surface: #17233a; --soft: #111a2a; --ink: #e5ecf6; --muted: #9badc4; --line: #29374f;
+    --accent: #82b1ff; --accent-soft: #1a2f55; --live: #34d399; --live-soft: #0d3b2e; --gold: #f2cb70; --gold-soft: #392e10;
+    --shadow: 0 8px 24px rgb(0 0 0 / .35);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0a101c; --surface: #17233a; --soft: #111a2a; --ink: #e5ecf6; --muted: #9badc4; --line: #29374f;
+      --accent: #82b1ff; --accent-soft: #1a2f55; --live: #34d399; --live-soft: #0d3b2e; --gold: #f2cb70; --gold-soft: #392e10;
+      --shadow: 0 8px 24px rgb(0 0 0 / .35);
+    }
+  }
+  /* Room for the bar at the top when a link jumps to a section */
+  html { scroll-padding-top: 50px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  h1, h2, h3 { line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+  h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 850; }
+  h2 { margin: 0 0 6px; font-size: 1.65rem; }
+  h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  p { margin: 0; }
+  section { padding: 44px 0; }
+  .lead { color: var(--muted); }
+  .top { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); background: var(--soft); }
+  .top .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
+  .top strong { display: flex; align-items: center; gap: 10px; margin-right: auto; white-space: nowrap; }
+  .top img { width: 32px; height: 32px; }
+  .top a { color: var(--ink); font-size: .92rem; font-weight: 550; text-decoration: none; }
+  .top a:hover { color: var(--accent); }
+  .theme { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .theme svg { width: 18px; height: 18px; }
+  .hero { padding: 60px 0 36px; }
+  .hero .lead { max-width: 46rem; margin-top: 14px; font-size: 1.12rem; }
+  .pill { display: inline-flex; gap: 8px; margin-bottom: 16px; border-radius: 99px; background: var(--live-soft); color: var(--live); padding: 3px 13px; font-size: .85rem; font-weight: 650; text-decoration: none; }
+  .downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 34px; }
+  .card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 20px; box-shadow: var(--shadow); }
+  .os { display: flex; flex-direction: column; gap: 12px; }
+  .os header { display: flex; align-items: center; gap: 12px; }
+  .os header svg { width: 34px; height: 34px; flex: none; }
+  .os h2 { margin: 0; font-size: 1.2rem; }
+  .os .note { min-height: 1.4em; color: var(--live); font-size: .82rem; font-weight: 650; line-height: 1.4; }
+  .os.mine { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+  .button { display: block; border-radius: 9px; background: var(--primary); color: #fff; padding: 11px 14px; font-weight: 650; line-height: 1.3; text-align: center; text-decoration: none; }
+  .button small { display: block; font-weight: 450; }
+  .button:hover { background: var(--primary-hover); }
+  .second { font-size: .9rem; text-align: center; }
+  .all { margin-top: 18px; text-align: center; font-size: .95rem; }
+  .shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; color: var(--muted); font-size: .88rem; }
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 22px; }
+  .features svg { width: 26px; height: 26px; margin-bottom: 8px; color: var(--accent); }
+  .features p { color: var(--muted); font-size: .94rem; }
+  .units { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 22px 0 0; padding: 0; list-style: none; }
+  .units li { display: flex; flex-direction: column; gap: 6px; padding: 16px; }
+  .units .n { color: var(--accent); font-size: .82rem; font-weight: 700; }
+  .units p { flex: 1; color: var(--muted); font-size: .88rem; }
+  .tag { align-self: start; border-radius: 99px; background: var(--gold-soft); color: var(--gold); padding: 2px 10px; font-size: .78rem; font-weight: 650; }
+  details { margin-top: 12px; padding: 14px 18px; }
+  summary { cursor: pointer; font-weight: 650; }
+  details :is(ol, p) { margin: 10px 0 2px; }
+  details ol { padding-left: 22px; }
+  code { border-radius: 5px; background: var(--accent-soft); padding: 2px 6px; font-size: .88em; overflow-wrap: anywhere; }
+  footer { border-top: 1px solid var(--line); padding: 26px 0 40px; color: var(--muted); font-size: .88rem; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+  @media (max-width: 860px) {
+    .downloads, .features { grid-template-columns: 1fr; }
+    .units { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .shots, .units { grid-template-columns: 1fr; }
+    .top a { display: none; }
+    .hero { padding-top: 36px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <strong><img src="icon.svg" alt="">PLC-SIMU</strong>
+    <a href="#features">Features</a>
+    <a href="#course">Course</a>
+    <a href="#install">Install help</a>
+    <a href="https://github.com/manuelrdev/plc-simu">GitHub</a>
+    <button class="theme" type="button" id="theme" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <a class="pill" id="version" href="https://github.com/manuelrdev/plc-simu/releases/latest">Latest version</a>
+      <h1>PLC-SIMU: EET 343 Edition</h1>
+      <p class="lead">Learn ladder logic on machines you cannot break. PLC-SIMU is a free desktop trainer for 24 VDC relay wiring and RSLogix 500 style ladder programs on a simulated MicroLogix 1100. It has 20 guided labs with moving machines, a built-in PLC Academy, and an exam after every unit.</p>
+
+      <div class="downloads" id="download">
+        <article class="card os" data-os="windows">
+          <header>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 4.3 10.6 3v8.4H2zM11.7 2.9 22 1.4v10H11.7zM2 12.6h8.6V21L2 19.7zM11.7 12.6H22v10l-10.3-1.5z"/></svg>
+            <div><h2>Windows</h2><p class="note"></p></div>
+          </header>
+          <a class="button" data-file="PLC-SIMU-win-x64.exe" href="https://github.com/manuelrdev/plc-simu/releases/latest/download/PLC-SIMU-win-x64.exe">Download for Windows<small>.exe · 64-bit · Windows 10 and 11</small></a>
+        </article>
+        <article class="card os" data-os="mac">
+          <header>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
+            <div><h2>macOS</h2><p class="note"></p></div>
+          </header>
+          <a class="button" data-file="PLC-SIMU-mac-arm64.dmg" href="https://github.com/manuelrdev/plc-simu/releases/latest/download/PLC-SIMU-mac-arm64.dmg">Download for Apple Silicon<small>.dmg · M1 and later</small></a>
+          <p class="second"><a data-file="PLC-SIMU-mac-x64.dmg" href="https://github.com/manuelrdev/plc-simu/releases/latest/download/PLC-SIMU-mac-x64.dmg">Intel Mac (.dmg)</a></p>
+        </article>
+        <article class="card os" data-os="linux">
+          <header>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.2c-2.7 0-4.2 2-4.2 4.7 0 2-.2 3-1.4 4.8C5 12.8 4 15 4 17.6c0 2.6 2.5 4.9 8 4.9s8-2.3 8-4.9c0-2.6-1-4.8-2.4-6.9-1.2-1.8-1.4-2.8-1.4-4.8 0-2.7-1.5-4.7-4.2-4.7z"/><ellipse cx="12" cy="16" rx="4.6" ry="5.4" fill="var(--surface)"/><circle cx="10.4" cy="5.7" r="1.150" fill="var(--surface)"/><circle cx="13.6" cy="5.7" r="1.150" fill="var(--surface)"/><path d="M10 7.8h4l-2 2z" fill="#f2a516"/><path d="M3.2 21.2l3.3-2.7 3 4.3H4.7zM20.8 21.2l-3.3-2.7-3 4.3h4.8z" fill="#f2a516"/></svg>
+            <div><h2>Linux</h2><p class="note"></p></div>
+          </header>
+          <a class="button" data-file="PLC-SIMU-linux-x86_64.AppImage" href="https://github.com/manuelrdev/plc-simu/releases/latest/download/PLC-SIMU-linux-x86_64.AppImage">Download for Linux<small>.AppImage · 64-bit · any distribution</small></a>
+          <p class="second"><a data-file="PLC-SIMU-linux-amd64.deb" href="https://github.com/manuelrdev/plc-simu/releases/latest/download/PLC-SIMU-linux-amd64.deb">Debian and Ubuntu (.deb)</a></p>
+        </article>
+      </div>
+      <p class="all"><a href="https://github.com/manuelrdev/plc-simu/releases">View all releases on GitHub</a></p>
+    </div>
+  </section>
+
+  <section style="padding-top: 0">
+    <div class="wrap">
+      <figure><img class="shot" src="conveyor.png" alt="A running ladder program next to a conveyor that dispenses blocks, with the lab guide on the right" width="2880" height="1654"></figure>
+      <div class="shots">
+        <figure><img class="shot" src="relay.png" loading="lazy" alt="Relay trainer with wires in ducts" width="2880" height="1654"><figcaption>Wire real relay circuits and see where the current flows.</figcaption></figure>
+        <figure><img class="shot" src="traffic.png" loading="lazy" alt="Four-way intersection controlled by a ladder program" width="2880" height="1654"><figcaption>Finish the course with a 4-way traffic signal.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>What is inside</h2>
+      <p class="lead">Everything works offline after the download.</p>
+      <div class="features">
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 4v16M21 4v16M3 9h5M8 6v6M12 6v6M12 9h9M3 16h9M16 16h5M14 13.5c-1.5 1.5-1.5 3.5 0 5M14.5 13.5c1.5 1.5 1.5 3.5 0 5"/></svg><h3>Ladder editor and scan engine</h3><p>25 instructions with RSLogix 500 rules, a 10 ms scan, live values, and a STEP mode that shows one scan at a time.</p></article>
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4v10H3zM7 12h4M11 17l7-9M20 6v12"/></svg><h3>24 VDC relay trainer</h3><p>Wire buttons, lamps and a relay. Wires run neatly in ducts, and moving dashes show the current.</p></article>
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 12h12a4 4 0 0 1 0 8H6a4 4 0 0 1 0-8zM6 16h.2M12 16h.2M18 16h.2M8 5h7v7H8z"/></svg><h3>Machines that move</h3><p>Conveyor and block dispenser, tanks, two pumps, a highway speed trap, a 4-way intersection and more.</p></article>
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5M22 9v6"/></svg><h3>A coach and an academy</h3><p>Step-by-step guides, four levels of hints, and an Auto-Test that tells you what went wrong. Lessons with live circuits explain the ideas.</p></article>
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.5H3.5a4 4 0 0 0 4 5M17 5.5h3.5a4 4 0 0 1-4 5M12 14v4M8 20.5h8"/></svg><h3>Exams for every unit</h3><p>125 questions in five unit exams, plus a 30-question final. Study mode explains every answer.</p></article>
+        <article class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7"/></svg><h3>Your files, your computer</h3><p>All work is saved in one <code>.plcsimu</code> file. The app finds new versions on GitHub and downloads them for you.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="course">
+    <div class="wrap">
+      <h2>The course in five units</h2>
+      <p class="lead">20 labs for EET 343, Automation I: Industrial Controls. All of them are open from the start.</p>
+      <ol class="units">
+        <li class="card"><span class="n">Unit 1 · Labs 1–3</span><h3>Hardwired control and relays</h3><p>Circuits, NO and NC contacts, relays, seal-in</p><span class="tag">+ exam</span></li>
+        <li class="card"><span class="n">Unit 2 · Labs 4–8</span><h3>PLC foundations</h3><p>XIC and XIO, AND and OR, start/stop, enable bits, HMI</p><span class="tag">+ exam</span></li>
+        <li class="card"><span class="n">Unit 3 · Labs 9–11</span><h3>Process control</h3><p>Tank level, interlocks, and the motor control milestone</p><span class="tag">+ exam</span></li>
+        <li class="card"><span class="n">Unit 4 · Labs 12–18</span><h3>Timers and counters</h3><p>TON, TOF, RTO, sequences, chatter, compares</p><span class="tag">+ exam</span></li>
+        <li class="card"><span class="n">Unit 5 · Labs 19–20</span><h3>Capstone</h3><p>Speed math, error trapping, and a traffic signal</p><span class="tag">+ exam and final</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install help</h2>
+      <p class="lead">PLC-SIMU is free and has no paid certificate, so your system asks once before the first start.</p>
+      <details class="card" data-os="mac">
+        <summary>macOS: "Apple could not verify…"</summary>
+        <ol>
+          <li>Open the .dmg file and drag PLC-SIMU into Applications.</li>
+          <li>Open PLC-SIMU once and close the warning.</li>
+          <li>Go to System Settings → Privacy &amp; Security, scroll down, and choose <strong>Open Anyway</strong>.</li>
+        </ol>
+      </details>
+      <details class="card" data-os="windows">
+        <summary>Windows: "Windows protected your PC"</summary>
+        <ol>
+          <li>Start the downloaded .exe file.</li>
+          <li>Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+        </ol>
+      </details>
+      <details class="card" data-os="linux">
+        <summary>Linux: AppImage or .deb</summary>
+        <p>AppImage: <code>chmod +x PLC-SIMU-linux-x86_64.AppImage</code>, then start it.</p>
+        <p>Debian and Ubuntu: <code>sudo apt install ./PLC-SIMU-linux-amd64.deb</code></p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Project links">
+      <a href="https://github.com/manuelrdev/plc-simu">GitHub repository</a>
+      <a href="https://github.com/manuelrdev/plc-simu/releases">Releases</a>
+      <a href="https://github.com/manuelrdev/plc-simu/issues">Report a problem</a>
+    </nav>
+    <p>An independent study tool. It is not affiliated with or endorsed by Rockwell Automation or Pittsburg State University. RSLogix, MicroLogix and Allen-Bradley are trademarks of Rockwell Automation.</p>
+  </div>
+</footer>
+
+<script>
+  const root = document.documentElement;
+  document.getElementById('theme').addEventListener('click', () => {
+    const dark = (root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('plc-simu.site-theme', root.dataset.theme); } catch {}
+  });
+
+  // Point out the download for this computer. Phones and tablets get none.
+  const system = (() => {
+    const text = `${navigator.userAgentData?.platform ?? navigator.platform} ${navigator.userAgent}`;
+    if (/android|iphone|ipad|ipod|cros/i.test(text) || (/mac/i.test(text) && navigator.maxTouchPoints > 1)) return null;
+    return /win/i.test(text) ? 'windows' : /mac/i.test(text) ? 'mac' : /linux/i.test(text) ? 'linux' : null;
+  })();
+  if (system) {
+    const card = document.querySelector(`.os[data-os="${system}"]`);
+    card.classList.add('mine');
+    card.querySelector('.note').textContent = 'Recommended for your device';
+    document.querySelector(`details[data-os="${system}"]`).open = true;
+  }
+
+  // The links above always lead to the newest release. GitHub's answer adds the version and the exact files.
+  fetch('https://api.github.com/repos/manuelrdev/plc-simu/releases/latest')
+    .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+    .then(({ tag_name: tag, assets }) => {
+      document.getElementById('version').textContent = `Version ${tag.replace(/^v/, '')}`;
+      for (const link of document.querySelectorAll('[data-file]')) {
+        const asset = assets.find((a) => a.name === link.dataset.file);
+        if (asset?.browser_download_url.startsWith('https://github.com/manuelrdev/plc-simu/')) link.href = asset.browser_download_url;
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
